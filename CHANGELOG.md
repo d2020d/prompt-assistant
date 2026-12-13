@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0-beta.2 · 2026-12-13
+
+- Search across multiple fields, rank by relevance and highlight matching excerpts.
+- Combine tag and variable filters with pins or recent items. Browse 50 results at a time and use the keyboard to pick a template.
+- Create and pin templates from the picker. Return from previews without losing filters or scroll position.
+
 ## 0.8.0-beta · 2026-12-13
 
 First standalone Codex beta prepared for review.

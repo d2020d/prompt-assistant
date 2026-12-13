@@ -69,19 +69,38 @@
     <footer id="model"></footer>
   </main>
   <dialog id="library" aria-labelledby="library-title">
-    <div class="row">
-      <h2 id="library-title">提示词库</h2>
-      <button type="button" id="close-library">关闭</button>
+    <div class="library-heading">
+      <h2 id="library-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16m4-15 4-1 4 15-4 1z"/></svg>
+        提示词库
+      </h2>
+      <button type="button" id="new-template">＋ 新建</button>
+      <button type="button" id="close-library" aria-label="关闭" title="关闭 (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
     </div>
     <div id="library-browse">
-      <label for="library-search">搜索提示词</label>
-      <input id="library-search" type="search" placeholder="标题、标签或正文" autocomplete="off">
-      <div id="library-filters" aria-label="筛选模板">
+      <div class="library-search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="library-search" type="search" aria-label="搜索提示词" placeholder="搜索名称、标签或正文" autocomplete="off" aria-controls="library-entries">
+      </div>
+      <div id="library-filters" role="group" aria-label="筛选模板">
         <button type="button" data-filter="all" aria-pressed="true">全部</button>
         <button type="button" data-filter="pinned" aria-pressed="false">置顶</button>
         <button type="button" data-filter="recent" aria-pressed="false">最近使用</button>
+        <button type="button" id="library-compact" aria-pressed="false" title="切换紧凑列表">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg>
+          紧凑
+        </button>
       </div>
-      <ul id="library-entries"></ul>
+      <div class="library-tools">
+        <select id="library-tag" aria-label="按标签筛选"><option value="">全部标签</option></select>
+        <label><input type="checkbox" id="library-ready">免填变量</label>
+        <span id="library-count" role="status"></span>
+        <button type="button" id="library-reset" hidden>重置</button>
+      </div>
+      <ul id="library-entries" aria-label="提示词列表"></ul>
+      <div class="library-keys"><span>↑ ↓ 选择</span><span>↵ 使用</span><span>Esc 关闭</span></div>
     </div>
     <form id="library-use" hidden>
       <h3 id="library-template"></h3>

@@ -4,13 +4,13 @@ English · [简体中文](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](
 
 Turn rough notes into a prompt, suggest the next message from a conversation, or reuse a local template. Review the result before sending it.
 
-**v0.8.0-beta** targets Codex on macOS. The skill works in chat. The optional Chinese-language panel depends on the host's MCP Apps support. Windows, Linux and other agents have not been validated.
+**v0.8.0-beta.2** targets Codex on macOS. The skill works in chat. The optional Chinese-language panel depends on the host's MCP Apps support. Windows, Linux and other agents have not been validated.
 
 ## Install
 
 Use a signed-in Codex CLI with `codex plugin add` (tested on 0.156.1) and Python 3.9+ with SQLite. The plugin includes its own stdio MCP server and uses the Python standard library.
 
-If you downloaded the ZIP and its companion checksum, run `shasum -a 256 -c prompt-assistant-0.8.0-beta.zip.sha256` in the download directory before extracting.
+If you downloaded the ZIP and its companion checksum, run `shasum -a 256 -c prompt-assistant-0.8.0-beta.2.zip.sha256` in the download directory before extracting.
 
 Extract the release ZIP or clone the repository. Open the directory containing `install.sh` in Codex and send this message.
 
@@ -46,10 +46,18 @@ A draft like “check 7 days of logs, table by day, leave files intact” can pr
 
 This recording uses synthetic inputs and fixed responses. Playback speed does not reflect model latency.
 
-1. Look for **增强 Prompt** in the conversation panel. The beta displays `Codex · 0.8.0-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
+1. Look for **增强 Prompt** in the conversation panel. The beta displays `Codex · 0.8.0-beta.2`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
 2. **参考当前会话** (use conversation) is off by default. Enable it to check the selected conversation or pick one manually. **建议下一句** suggests a follow-up even with an empty draft.
 3. Review the result, then copy and paste it into Codex. Replacing the panel draft only updates the panel. Nothing is sent to the conversation automatically.
 4. Save a draft or result to **提示词库** (library). Search by name, tag or body, pin favorites, or fill in `{{variable}}` placeholders.
+
+### Find and use a template
+
+Select **紧凑** for a compact list with one-line excerpts. Toggle it again to reveal tag buttons and longer excerpts.
+
+Type words separated by spaces, for example `API timeout`. Every word must appear somewhere in the name, tags or body. Exact names come first. Click a tag or choose one from the dropdown, then combine it with pinned or recent items. Check **免填变量** for templates with no placeholders. **重置** clears all filters.
+
+Press Enter to pick the first result or use ↑ and ↓ to choose another. A template with no variables fills an empty draft immediately. If a draft exists, confirm the replacement in the preview. Esc returns from preview without losing your place.
 
 ## Check, update or remove
 

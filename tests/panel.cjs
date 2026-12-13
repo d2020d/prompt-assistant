@@ -61,6 +61,18 @@ async function main(){
       if(process.env.PANEL_FRAMES)
         await page.screenshot({path:path.join(process.env.PANEL_FRAMES, index+".png")});
     };
+    await el("open-library").click();
+    await f.locator(".library-empty").waitFor();
+    await el("new-template").click();
+    await el("template-name").fill("临时模板");
+    await el("template-body").fill("测试新建和删除");
+    await f.getByText("保存模板",{exact:true}).click();
+    await f.locator("summary").click();
+    await f.locator(".template-menu button",{hasText:"删除"}).click();
+    await el("delete-template").click();
+    await f.locator(".library-empty").waitFor();
+    await el("close-library").click();
+    calls.length=0;
     await el("draft").fill("看7天日志");
     assert.equal(await el("draft").evaluate(el=>getComputedStyle(el).boxSizing),"border-box");
     await capture(1);
@@ -103,6 +115,15 @@ async function main(){
     await el("library").waitFor({state:"hidden"});
     await el("use-context").uncheck();
     await el("clear").click();
+    async function seed(name,body,tags="",pinned=false) {
+      const saved=await rpc("tools/call",{name:"save_template",arguments:{name,body,tags,pinned}});
+      assert(!saved.error && !saved.result.isError);
+    }
+    await seed("翻译成英文","保留术语和原有段落，翻译成自然流畅的英文。");
+    await seed("会议纪要","提炼讨论结论，列出待办事项、负责人和截止时间。","办公，写作，会议");
+    await seed("排查接口异常","根据请求记录定位故障，列出受影响的接口及时间段。区分客户端、服务端和网络问题，逐一说明判断依据。如有重试，请核对是否产生了重复操作。找出超时的根本原因，列出验证步骤。","开发，排查");
+    await seed("周报整理","把 {{本周进展}} 整理成周报，分为成果、问题与下周计划。","写作，办公",true);
+    await seed("代码审查","审查当前改动，按严重程度列出问题、影响和修复建议。","开发，质量",true);
     await el("open-library").click();
     const template=f.getByRole("button",{name:"日志测试",exact:true});
     await template.waitFor();
@@ -118,9 +139,113 @@ async function main(){
     await f.locator("#template-tag-picker option",{hasText:"开发"}).waitFor({state:"attached"});
     await el("close-library").click();
     assert(await f.locator("body").evaluate(b=>b.scrollWidth<=window.innerWidth));
+    const open=async()=>{
+      await el("open-library").click();
+      await template.waitFor();
+    };
+    const search=el("library-search"), rows=f.locator(".template-row"), count=el("library-count");
+    const filter=key=>f.locator('[data-filter="'+key+'"]');
+    const assertFit=async()=> {
+      for (const id of ["library","library-browse","library-entries"]) {
+        assert(await el(id).evaluate(n=>n.scrollWidth<=n.clientWidth),id+" overflowed");
+      }
+    };
+    await open();
+    await filter("recent").click();
+    assert.equal(await count.innerText(),"1 条");
+    await el("library-ready").check();
+    await f.getByText("查看全部",{exact:true}).click();
+    assert.equal(await count.innerText(),"6 条");
+    await filter("pinned").click();
+    assert.equal(await rows.count(),2);
+    await f.locator(".template-tags button",{hasText:"开发"}).click();
+    assert.equal(await rows.count(),1);
+    await filter("all").click();
+    assert.equal(await rows.count(),3);
+    await el("library-ready").check();
+    assert.equal(await rows.count(),2);
+    await search.fill("开发 超时");
+    assert.equal(await rows.count(),1);
+    assert.equal(await f.locator(".template-excerpt mark").innerText(),"超时");
+    await page.setViewportSize({width:320,height:560});
+    await page.emulateMedia({colorScheme:"dark"});
+    await assertFit();
+    await capture("search");
+    await search.press("Enter");
+    assert.equal(await el("use-template").innerText(),"替换草稿");
+    assert.equal(await el("draft").inputValue(),"查看 7 天日志");
+    await page.keyboard.press("Escape");
+    assert.equal(await search.inputValue(),"开发 超时");
+    assert.equal(await rows.count(),1);
+    await el("library-reset").click();
+    await el("library-tag").selectOption({label:"未分类"});
+    assert.equal(await rows.count(),1);
+    await el("library-reset").click();
+    await f.getByRole("button",{name:"展开全部标签"}).click();
+    assert(await f.locator(".template-tags button",{hasText:"会议"}).isVisible());
+    await search.fill("日志");
+    await search.dispatchEvent("keydown",{key:"Enter",isComposing:true});
+    assert(await search.isVisible());
+    await search.press("ArrowDown");
+    assert(await template.evaluate(n=>document.activeElement===n));
+    await page.keyboard.press("Enter");
+    await f.locator("#library-use [data-library-back]").click();
+    assert.equal(await search.inputValue(),"日志");
+    await el("library-reset").click();
+    await f.locator("summary").first().click();
+    await f.locator(".template-menu[open] button",{hasText:"取消置顶"}).click();
+    await f.locator("#library:not([aria-busy]) .template-link").first().waitFor();
+    await filter("pinned").click();
+    assert.equal(await rows.count(),1);
+    await el("library-reset").click();
+    await el("library-entries").evaluate(n=>n.scrollTop=n.scrollHeight);
+    const scroll=()=>el("library-entries").evaluate(n=>n.scrollTop);
+    const before=await scroll();
+    assert(before>0);
+    await rows.last().locator(".template-link").click();
+    await f.locator("#library-use [data-library-back]").click();
+    assert.equal(await scroll(),before);
+    await capture("dark");
+    await el("close-library").click();
+    await el("clear").click();
+    await seed("检查格式","请检查表格格式。","质量");
+    await seed("检查","保留原格式。","质检");
+    await seed("一般检查","比较本次结果与预期。","检查",true);
+    await seed("特殊字符","查找 <b> [.*] 的原文。","符号");
+    for (let n=0;n<45;n++) await seed("长模板 "+n,"测试内容");
+    await page.setViewportSize({width:320,height:680});
+    await page.emulateMedia({colorScheme:"light"});
+    await open();
+    assert.equal(await rows.count(),50);
+    await el("library-compact").click();
+    await assertFit();
+    const fullRows=await el("library-entries").evaluate(list=>{
+      const bounds=list.getBoundingClientRect();
+      return [...list.children].filter(n=>{
+        const r=n.getBoundingClientRect();
+        return r.top>=bounds.top && r.bottom<=bounds.bottom;
+      }).length;
+    });
+    assert(fullRows>=7);
+    console.log("Compact rows at 320x680",fullRows);
+    await capture("compact");
+    await el("library-compact").click();
+    await page.setViewportSize({width:720,height:740});
+    await f.locator(".library-more button").click();
+    assert.equal(await rows.count(),55);
+    await search.fill("[.*]");
+    assert.equal(await f.locator(".template-excerpt mark").innerText(),"[.*]");
+    assert.equal(await f.locator(".template-excerpt b").count(),0);
+    await search.fill("检查");
+    assert.deepEqual(await f.locator(".template-link strong").allTextContents(),["检查","检查格式","一般检查"]);
+    await assertFit();
+    await capture("wide");
+    await search.press("Enter");
+    await el("library").waitFor({state:"hidden"});
+    assert.equal(await el("draft").inputValue(),"保留原格式。");
     assert.deepEqual(errors,[]);
     if (process.env.PANEL_CAPTURE) await page.screenshot({path:process.env.PANEL_CAPTURE});
-    console.log("PASS • iframe bridge, opt-in, auto/manual, preview, copy fallback, apply, clear, library, tags and 340px width");
+    console.log("PASS • iframe bridge, opt-in, auto/manual, preview, copy fallback, apply, clear, library, tags, filtering, keyboard, pagination and responsive layout");
   } finally {await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
