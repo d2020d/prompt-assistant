@@ -4,13 +4,13 @@ English · [简体中文](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](
 
 Turn rough notes into a prompt, suggest the next message from a conversation, or reuse a local template. Review the result before sending it.
 
-**v0.8.0-beta.2** targets Codex on macOS. The skill works in chat. The optional Chinese-language panel depends on the host's MCP Apps support. Windows, Linux and other agents have not been validated.
+**v0.9.0-beta** targets Codex on macOS. The skill works in chat. The optional Chinese-language panel depends on the host's MCP Apps support. Windows, Linux and other agents have not been validated.
 
 ## Install
 
 Use a signed-in Codex CLI with `codex plugin add` (tested on 0.156.1) and Python 3.9+ with SQLite. The plugin includes its own stdio MCP server and uses the Python standard library.
 
-If you downloaded the ZIP and its companion checksum, run `shasum -a 256 -c prompt-assistant-0.8.0-beta.2.zip.sha256` in the download directory before extracting.
+If you downloaded the ZIP and its companion checksum, run `shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256` in the download directory before extracting.
 
 Extract the release ZIP or clone the repository. Open the directory containing `install.sh` in Codex and send this message.
 
@@ -46,10 +46,20 @@ A draft like “check 7 days of logs, table by day, leave files intact” can pr
 
 This recording uses synthetic inputs and fixed responses. Playback speed does not reflect model latency.
 
-1. Look for **增强 Prompt** in the conversation panel. The beta displays `Codex · 0.8.0-beta.2`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
+1. Look for **增强 Prompt** in the conversation panel. The beta displays `Codex · 0.9.0-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
 2. **参考当前会话** (use conversation) is off by default. Enable it to check the selected conversation or pick one manually. **建议下一句** suggests a follow-up even with an empty draft.
 3. Review the result, then copy and paste it into Codex. Replacing the panel draft only updates the panel. Nothing is sent to the conversation automatically.
 4. Save a draft or result to **提示词库** (library). Search by name, tag or body, pin favorites, or fill in `{{variable}}` placeholders.
+
+### Choose the panel model
+
+Click **跟随 Codex** or the model ID at the top right. A fresh install uses the signed-in CLI default, which can differ from the active chat model. The setting affects panel rewrites and suggestions. The chat skill uses the conversation model. Standalone MCP generation tools keep using the CLI.
+
+1. Choose **自定义 OpenAI 兼容 API**. Enter a trusted base URL such as `https://api.example.com/v1`. HTTP is accepted only on loopback. Omit credentials, query parameters and endpoint suffixes.
+2. Click **录入或更新 API Key**, verify the address in the macOS dialog and enter your key there. Confirming immediately replaces the Keychain entry for that base URL. Skip this step if the key is already stored. Never paste a key into chat.
+3. Choose Chat Completions or Responses and supply the model ID. The plugin appends `/chat/completions` or `/responses`. The endpoint must support Bearer authentication and non-streaming JSON.
+4. **测试连接** sends a fixed short request without your draft or history. It may cost tokens. Click **保存设置** to activate the provider.
+5. Changes clear the preview and disable conversation context while preserving the draft. A failed request never switches providers. Other open panels must recheck changed settings. Switching back to Codex keeps the custom profile available.
 
 ### Find and use a template
 
@@ -86,7 +96,7 @@ sh install.sh
 ## Troubleshooting
 
 - **Missing skill or panel?** Open a new chat or restart Codex. Run the check above. A successful handshake verifies the runtime. The host decides whether to render the panel. Use the chat skill if the UI is unavailable.
-- **Slow or failed generation?** Check `codex login status`. The panel uses the CLI default model and ignores user configuration. Custom-provider-only setups may fail. Generation times out after 45 seconds. Cancellation discards the result but a submitted request may still consume quota.
+- **Slow or failed generation?** In the default mode check `codex login status`. The CLI ignores user configuration and has a 45-second generation timeout. For a custom API check the URL, protocol, model ID and key. Connection and read timeouts are 45 seconds. Cancellation discards the result but a submitted request may still consume quota.
 - **What leaves the device?** The model receives drafts and any selected conversation excerpts. The chat skill runs inside the existing conversation. Templates are stored locally in plaintext. Read [Privacy](PRIVACY.md) before using sensitive material.
 
 [MIT license](LICENSE)

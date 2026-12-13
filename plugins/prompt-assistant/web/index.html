@@ -11,7 +11,10 @@
 <body>
   <main>
     <header>
-      <h1>增强 Prompt <small>Codex · __PROMPT_VERSION__</small></h1>
+      <div class="row">
+        <h1>增强 Prompt <small>Codex · __PROMPT_VERSION__</small></h1>
+        <button id="provider-open" type="button" aria-label="模型设置" aria-haspopup="dialog" disabled>模型设置 ⌄</button>
+      </div>
       <p>先预览，再复制到 Codex 输入框。</p>
     </header>
 
@@ -39,7 +42,7 @@
           <label><input id="use-context" type="checkbox" autocomplete="off" disabled> 参考当前会话</label>
           <button type="button" id="suggest-next" disabled>建议下一句</button>
         </div>
-        <p class="notice">生成会将草稿交给 Codex 模型。开启参考后读取会话标题，生成时附带所选会话片段。</p>
+        <p class="notice" id="provider-notice"></p>
         <div id="context-controls" hidden>
           <label for="conversation-filter">按标题筛选</label>
           <input id="conversation-filter" type="search" autocomplete="off" placeholder="输入会话标题的关键词" aria-controls="conversation" disabled>
@@ -68,6 +71,42 @@
     </section>
     <footer id="model"></footer>
   </main>
+  <dialog id="provider-dialog" aria-labelledby="provider-title">
+    <form id="provider-form">
+      <div class="row">
+        <h2 id="provider-title">模型设置</h2>
+        <button id="provider-close" type="button" aria-label="关闭模型设置">×</button>
+      </div>
+      <label for="provider-mode">面板生成方式</label>
+      <select id="provider-mode">
+        <option value="codex">跟随 Codex</option>
+        <option value="custom">自定义 OpenAI 兼容 API</option>
+      </select>
+      <p id="provider-default">使用本机已登录的 Codex CLI 默认模型，可能与当前对话所选模型不同。无需另填密钥。</p>
+      <fieldset id="provider-custom" hidden disabled>
+        <label for="provider-url">Base URL</label>
+        <input id="provider-url" type="url" placeholder="https://api.example.com/v1" maxlength="400" required autocomplete="off" spellcheck="false">
+        <p>填到版本路径即可。远程地址须用 HTTPS，密钥请单独录入。</p>
+        <div class="key-line">
+          <button id="provider-key" type="button">录入或更新 API Key</button>
+          <span>macOS 钥匙串</span>
+        </div>
+        <label for="provider-protocol">接口类型</label>
+        <select id="provider-protocol">
+          <option value="chat">Chat Completions</option>
+          <option value="responses">Responses</option>
+        </select>
+        <label for="provider-model">模型 ID</label>
+        <input id="provider-model" type="text" placeholder="输入服务提供的模型名称" maxlength="160" required autocomplete="off" spellcheck="false">
+        <p>草稿及开启参考后选取的会话片段会发往此 API。测试只发送固定短句，可能计费。</p>
+      </fieldset>
+      <p id="provider-status" role="status"></p>
+      <div class="library-actions">
+        <button id="provider-test" type="button" hidden>测试连接</button>
+        <button id="provider-save" class="primary" type="submit">保存设置</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="library" aria-labelledby="library-title">
     <div class="library-heading">
       <h2 id="library-title">

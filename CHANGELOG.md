@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-beta · 2026-12-13
+
+- Keep the Codex CLI default or select an OpenAI-compatible Chat Completions or Responses endpoint for panel generation.
+- Store API keys in macOS Keychain, test the endpoint with a fixed input and display the active destination.
+- Clear context selection on target changes and reject stale requests from other panels. Keep the draft on failure.
+
 ## 0.8.0-beta.2 · 2026-12-13
 
 - Search across multiple fields, rank by relevance and highlight matching excerpts.

@@ -29,6 +29,112 @@ let identified = null;
 let ready = false;
 useContext.checked = false;
 
+const providerButton = document.getElementById("provider-open");
+const providerDialog = document.getElementById("provider-dialog");
+const providerForm = document.getElementById("provider-form");
+const providerMode = document.getElementById("provider-mode");
+const providerCustom = document.getElementById("provider-custom");
+const providerURL = document.getElementById("provider-url");
+const providerProtocol = document.getElementById("provider-protocol");
+const providerModel = document.getElementById("provider-model");
+const providerStatus = document.getElementById("provider-status");
+const providerKey = document.getElementById("provider-key");
+const providerTest = document.getElementById("provider-test");
+const providerClose = document.getElementById("provider-close");
+let providerTarget;
+let configuring = false;
+
+function displayProvider(settings) {
+  providerTarget = settings.target;
+  const custom = settings.provider === "custom";
+  const label = custom ? settings.model : "跟随 Codex";
+  providerButton.textContent = label + " ⌄";
+  providerButton.title = "模型设置 · " + label;
+  model.textContent = (custom ? settings.protocol === "chat" ? "Chat Completions" : "Responses"
+    : "通过本机 Codex CLI 生成") + " · 不自动发送";
+  document.getElementById("provider-notice").textContent =
+    (custom ? "生成目标为 " + settings.baseURL + " · " + label + "。" : "生成会将草稿交给 Codex 模型。") +
+    "开启参考后读取会话标题，生成时附带所选会话片段。";
+}
+
+function renderProviderForm() {
+  const custom = providerMode.value === "custom";
+  providerCustom.hidden = providerCustom.disabled = !custom;
+  providerTest.hidden = !custom;
+  document.getElementById("provider-default").hidden = custom;
+  providerStatus.textContent = "";
+}
+
+async function configure(action) {
+  if (configuring) return;
+  const args = {action};
+  if (action === "key") {
+    if (!providerURL.reportValidity()) return;
+    args.baseURL = providerURL.value;
+  } else if (action !== "read") {
+    if (!providerForm.reportValidity()) return;
+    args.provider = providerMode.value;
+    if (args.provider === "custom") {
+      args.baseURL = providerURL.value;
+      args.model = providerModel.value;
+      args.protocol = providerProtocol.value;
+    }
+  }
+  configuring = true;
+  providerStatus.dataset.error = "false";
+  providerStatus.textContent = {read:"正在读取…", key:"请在 macOS 弹窗核对地址并输入密钥。", test:"正在测试…", save:"正在保存…"}[action];
+  const controls = [...providerForm.querySelectorAll("input,select,button")];
+  controls.forEach(control => control.disabled = true);
+  try {
+    const settings = await bridge.call("panel_settings", args);
+    if (action === "read" || action === "save") {
+      const changed = settings.target !== providerTarget;
+      displayProvider(settings);
+      if (changed) {
+        useContext.checked = false;
+        updateContext();
+      }
+      providerMode.value = settings.provider;
+      providerURL.value = settings.baseURL;
+      providerModel.value = settings.model;
+      providerProtocol.value = settings.protocol;
+      renderProviderForm();
+      if (action === "save") {
+        providerDialog.close();
+        message(changed ? "模型设置已更新。会话参考已关闭。" : "模型设置已保存。");
+      }
+    } else {
+      providerStatus.textContent = action === "test" ? "连接成功，已收到模型回复。" : "已保存此地址的密钥。";
+    }
+  } catch (error) {
+    if (action === "read") {
+      providerForm.reset();
+      renderProviderForm();
+    }
+    providerStatus.dataset.error = "true";
+    providerStatus.textContent = error.message;
+  } finally {
+    configuring = false;
+    controls.forEach(control => control.disabled = false);
+    refresh();
+  }
+}
+
+providerButton.addEventListener("click", () => {
+  providerDialog.showModal();
+  configure("read");
+});
+providerDialog.addEventListener("cancel", event => { if (configuring) event.preventDefault(); });
+providerClose.addEventListener("click", () => providerDialog.close());
+providerMode.addEventListener("change", renderProviderForm);
+providerCustom.addEventListener("input", () => { providerStatus.textContent = ""; });
+providerKey.addEventListener("click", () => configure("key"));
+providerTest.addEventListener("click", () => configure("test"));
+providerForm.addEventListener("submit", event => {
+  event.preventDefault();
+  configure("save");
+});
+
 function message(text, error = false) {
   status.textContent = text;
   status.dataset.error = error;
@@ -39,10 +145,11 @@ function refresh() {
   count.textContent = `${length} / 4000`;
   enhance.textContent = activeRequest?.mode === "enhance" ? "取消" : "增强";
   suggestNext.textContent = activeRequest?.mode === "suggest" ? "取消建议" : "建议下一句";
+  providerButton.disabled = !ready || Boolean(activeRequest);
   const needsConversation = useContext.checked && !conversation.value;
   enhance.disabled = activeRequest ? activeRequest.mode !== "enhance"
-    : !ready || length < 2 || length > 4000 || needsConversation;
-  suggestNext.disabled = !ready || activeRequest?.mode === "enhance";
+    : !ready || !providerTarget || length < 2 || length > 4000 || needsConversation;
+  suggestNext.disabled = !ready || !providerTarget || activeRequest?.mode === "enhance";
   clearButton.disabled = !draft.value && !result.value && !activeRequest;
   resultLabel.textContent = showingSuggestion ? "下一句建议" : "改写结果";
   result.placeholder = showingSuggestion ? "建议生成后会显示在这里" : "改写后的文本会显示在这里";
@@ -72,8 +179,12 @@ async function loadSettings() {
     domain.disabled = false;
     useContext.disabled = false;
     ready = true;
-    model.textContent = "通过本机 Codex CLI 生成 · 不自动发送";
-    message("");
+    try {
+      displayProvider(await bridge.call("panel_settings", {action:"read"}));
+      message("");
+    } catch (error) {
+      message(error.message + " 请打开「模型设置」检查。", true);
+    }
   } catch {
     message("请从 Codex 打开面板，或在对话中使用 $prompt-assistant。", true);
   }
@@ -162,6 +273,7 @@ async function runPrompt(mode) {
   refresh();
   try {
     const args = suggesting ? {mode} : {mode, draft:draft.value, domain:domain.value};
+    args.target = providerTarget;
     if (useContext.checked) {
       args.useContext = true;
       args.threadId = conversation.value;

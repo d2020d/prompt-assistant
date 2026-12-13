@@ -3,11 +3,11 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = Path("plugins/prompt-assistant")
@@ -24,6 +24,8 @@ RUNTIME = [CATALOG, Path("install.sh"), Path("scripts/install.py")] + [
         "library_store.py",
         "prompt_core.py",
         "codex_host.py",
+        "providers.py",
+        "credentials.py",
         "skills/prompt-assistant/SKILL.md",
         "web/index.html",
         "web/library.js",
@@ -38,7 +40,9 @@ VERSION = json.loads((ROOT / PLUGIN / "plugin.json").read_text(encoding="utf8"))
 def run(*args):
     # Resolve marketplaces outside the checkout, so repo discovery cannot fake a successful install.
     with tempfile.TemporaryDirectory() as work:
-        proc = subprocess.run(["codex", *args], cwd=work, capture_output=True, text=True, timeout=90)
+        proc = subprocess.run(
+            ["codex", *args], cwd=work, capture_output=True, text=True, timeout=90, check=False
+        )
     if proc.returncode:
         raise RuntimeError(
             f"codex {' '.join(args[:3])} failed. Check codex --version and plugin settings."

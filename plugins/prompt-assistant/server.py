@@ -1,13 +1,14 @@
 """Line-delimited MCP stdio server. No web listener, no external dependencies."""
 
 import json
-import sys
 import sqlite3
+import sys
 from pathlib import Path
 
 import codex_host as host
 import library_store as library
-from prompt_core import DOMAINS, prepare, finish
+import providers
+from prompt_core import DOMAINS, finish, prepare
 
 ROOT = Path(__file__).resolve().parent
 VERSION = host.VERSION
@@ -110,9 +111,24 @@ TOOLS = [
         panel=True,
     ),
     tool(
+        "panel_settings",
+        "Read or configure the panel generation provider. Keys are entered locally only.",
+        {
+            "action": {"type": "string", "enum": ["read", "save", "key", "test"]},
+            "provider": {"type": "string", "enum": ["codex", "custom"]},
+            "protocol": {"type": "string", "enum": ["chat", "responses"]},
+            "baseURL": STR,
+            "model": STR,
+        },
+        ["action"],
+        panel=True,
+        write=True,
+        generation=True,
+    ),
+    tool(
         "panel_generate",
         "Generate a preview with the selected conversation.",
-        {**DRAFT, **CONTEXT, "mode": {"type": "string", "enum": ["suggest", "enhance"]}},
+        {**DRAFT, **CONTEXT, "target": STR, "mode": {"type": "string", "enum": ["suggest", "enhance"]}},
         ["mode"],
         panel=True,
         generation=True,
@@ -182,6 +198,8 @@ def execute(name, data, thread):
     validate(data, definition["inputSchema"])
     if name == "open_panel":
         return {"title": "增强 Prompt", "threadBound": bool(host.thread_id(thread))}
+    if name == "panel_settings":
+        return providers.settings(data)
     if name == "panel_context":
         if not data["useContext"]:
             raise ValueError("请先打开「参考当前会话」。")
@@ -196,6 +214,7 @@ def execute(name, data, thread):
         if "conflict" in library.run("save", data):
             raise ValueError("已有同名模板，未覆盖。请在面板中确认修改。")
         return {"ok": True}
+    config = providers.selected(data.get("target", "codex")) if name == "panel_generate" else None
     suggest = name == "suggest_next" or data.get("mode") == "suggest"
     messages = data.get("messages", [])
     if name == "panel_generate" and (
@@ -205,6 +224,8 @@ def execute(name, data, thread):
             raise ValueError("请先打开「参考当前会话」并确认所选会话。")
         messages = host.messages(data.get("threadId"), data.get("expected"), thread)
     instructions, payload = prepare(data, messages, suggest)
+    if config and config["provider"] == "custom":
+        return finish(providers.generate(config, instructions, payload), payload)
     return finish(host.generate(instructions, payload), payload)
 
 
@@ -253,13 +274,13 @@ def main():
         try:
             request = json.loads(line)
             if not isinstance(request, dict) or not isinstance(request.get("method"), str):
-                raise ValueError()
+                raise TypeError()
             if "id" not in request:
                 continue
             reply["id"] = request["id"]
             params = request.get("params", {})
             if not isinstance(params, dict):
-                raise ValueError()
+                raise TypeError()
             reply["result"] = dispatch(request["method"], params)
         except NotImplementedError:
             reply["error"] = {"code": -32601, "message": "Method not found"}
@@ -267,7 +288,7 @@ def main():
             reply["error"] = {"code": -32700, "message": "Parse error"}
         except (KeyError, TypeError, ValueError):
             reply["error"] = {"code": -32602, "message": "Invalid parameters"}
-        except Exception:
+        except Exception:  # noqa: BLE001 - isolate unexpected MCP errors and redact details
             reply["error"] = {"code": -32603, "message": "Internal error"}
         print(json.dumps(reply, ensure_ascii=True), flush=True)
 

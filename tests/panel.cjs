@@ -12,6 +12,13 @@ const child = spawn("python3",["-B","-c",`
 import server
 server.host.generate = lambda rules, p: '请逐日列出最近 7 天的日志。' if 'draft' in p else '请验证输出是否按天排列。'
 server.host.history = lambda m, p: {'data': [{'id':'11111111-1111-1111-1111-111111111111','name':'日志验收'}]} if m=='thread/list' else {'data':[{'items':[{'type':'userMessage','content':[{'type':'text','text':'看最近7天日志'}]}]}]}
+server.providers.credentials.keychain = lambda base: 'synthetic-token'
+server.providers.credentials.enter_key = lambda base: None
+def custom(config, instructions, payload):
+    if config['model']=='bad-model': raise ValueError('API 返回 HTTP 401，请检查 API Key。')
+    if payload.get('draft') == 'OK': return 'OK'
+    return '自定义改写' if 'draft' in payload else '自定义建议'
+server.providers.generate = custom
 server.main()
 `], {cwd:folder, env:{...process.env,HOME:home}});
 const pending = new Map();
@@ -72,6 +79,61 @@ async function main(){
     await el("delete-template").click();
     await f.locator(".library-empty").waitFor();
     await el("close-library").click();
+    const openSettings=async()=>{
+      await el("provider-open").click();
+      await f.locator("#provider-mode:enabled").waitFor();
+    };
+    assert.match(await el("provider-open").innerText(),/跟随 Codex/);
+    await el("draft").fill("仅保留这条草稿");
+    await el("use-context").check();
+    await f.getByText("已识别当前会话",{exact:false}).waitFor();
+    await openSettings();
+    assert.equal(await el("provider-mode").inputValue(),"codex");
+    await el("provider-mode").selectOption("custom");
+    await el("provider-url").fill("http://example.com/v1");
+    await el("provider-model").fill("demo-model");
+    await el("provider-test").click();
+    await f.getByText("远程 API 请使用 HTTPS",{exact:false}).waitFor();
+    await el("provider-url").fill("https://example.com/v1");
+    await el("provider-key").click();
+    await f.getByText("已保存此地址的密钥。").waitFor();
+    assert.deepEqual(calls.at(-1).arguments,{action:"key",baseURL:"https://example.com/v1"});
+    await el("provider-protocol").selectOption("responses");
+    await el("provider-test").click();
+    await f.getByText("连接成功，已收到模型回复。").waitFor();
+    assert(!JSON.stringify(calls.at(-1)).includes("仅保留这条草稿"));
+    assert(!JSON.stringify(calls).includes("synthetic-token"));
+    await page.setViewportSize({width:320,height:680});
+    assert(await el("provider-dialog").evaluate(n=>n.scrollWidth<=n.clientWidth));
+    await capture("settings");
+    await el("provider-save").click();
+    await el("provider-dialog").waitFor({state:"hidden"});
+    assert(!await el("use-context").isChecked());
+    assert.equal(await el("draft").inputValue(),"仅保留这条草稿");
+    assert.match(await el("provider-notice").innerText(),/example.com/);
+    await el("enhance").click();
+    await f.getByText("改写完成。").waitFor();
+    assert.equal(await el("result").inputValue(),"自定义改写");
+    await el("use-context").check();
+    await f.getByText("已识别当前会话",{exact:false}).waitFor();
+    await el("suggest-next").click();
+    await f.getByText("建议已生成。",{exact:false}).waitFor();
+    assert.equal(await el("result").inputValue(),"自定义建议");
+    await openSettings();
+    assert.equal(await el("provider-model").inputValue(),"demo-model");
+    await el("provider-model").fill("bad-model");
+    await el("provider-save").click();
+    await el("enhance").click();
+    await f.getByText("API 返回 HTTP 401",{exact:false}).waitFor();
+    assert.equal(await el("draft").inputValue(),"仅保留这条草稿");
+    assert.equal(await el("result").inputValue(),"");
+    await openSettings();
+    await el("provider-mode").selectOption("codex");
+    await el("provider-save").click();
+    await el("provider-dialog").waitFor({state:"hidden"});
+    assert.match(await el("provider-open").innerText(),/跟随 Codex/);
+    await el("clear").click();
+    await page.setViewportSize({width:340,height:820});
     calls.length=0;
     await el("draft").fill("看7天日志");
     assert.equal(await el("draft").evaluate(el=>getComputedStyle(el).boxSizing),"border-box");

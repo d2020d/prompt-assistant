@@ -10,8 +10,10 @@ from unittest.mock import patch
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins/prompt-assistant"
 sys.path.insert(0, str(PLUGIN))
 import codex_host
+import credentials
 import library_store as store
 import prompt_core as core
+import providers
 import server
 
 A = "11111111-1111-1111-1111-111111111111"
@@ -26,6 +28,9 @@ class PluginTest(unittest.TestCase):
         local = patch.object(store, "location", return_value=self.path)
         local.start()
         self.addCleanup(local.stop)
+        prefs = patch.object(providers, "location", return_value=self.path.parent / "model.json")
+        prefs.start()
+        self.addCleanup(prefs.stop)
 
     def test_protocol(self):
         methods = ["initialize", "notifications/initialized", "tools/list", "resources/read", "ping"]
@@ -175,6 +180,182 @@ class PluginTest(unittest.TestCase):
             store.run("delete", version)
         store.run("delete", dict(version, revision=2))
         self.assertEqual(store.run("list", {})["items"], [])
+
+    def test_model_preference(self):
+        self.assertEqual(providers.read(), providers.DEFAULT)
+        self.assertFalse(providers.location().exists())
+        config = {
+            "provider": "custom",
+            "baseURL": "https://example.com/v1/",
+            "protocol": "responses",
+            "model": "test",
+        }
+        with patch.object(credentials, "keychain", return_value="private-token") as key:
+            result = server.execute("panel_settings", dict(action="save", **config), None)
+            key.assert_called_once_with("https://example.com/v1")
+        self.assertEqual(providers.location().stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("private-token", providers.location().read_text())
+        self.assertNotIn("private-token", json.dumps(result))
+        self.assertEqual(server.execute("panel_settings", {"action": "read"}, None), result)
+        with (
+            patch.object(codex_host, "messages") as history,
+            patch.object(codex_host, "generate") as cli,
+        ):
+            with self.assertRaisesRegex(ValueError, "变更"):
+                server.execute(
+                    "panel_generate", {"mode": "suggest", "useContext": True, "threadId": A}, A
+                )
+            history.assert_not_called()
+            with patch.object(providers, "generate", return_value="建议") as generate:
+                history.return_value = [{"role": "user", "text": "仅供测试"}]
+                out = server.execute(
+                    "panel_generate",
+                    {"mode": "suggest", "useContext": True, "threadId": A, "target": result["target"]},
+                    A,
+                )
+                self.assertEqual(out["contextCount"], 1)
+                self.assertEqual(generate.call_args.args[2], {"history": history.return_value})
+            with (
+                patch.object(providers, "generate", side_effect=ValueError("API offline")),
+                self.assertRaisesRegex(ValueError, "offline"),
+            ):
+                server.execute(
+                    "panel_generate",
+                    {"mode": "enhance", "draft": "示例", "target": result["target"]},
+                    A,
+                )
+            cli.assert_not_called()
+        restored = server.execute("panel_settings", {"action": "save", "provider": "codex"}, None)
+        self.assertEqual(restored["target"], "codex")
+        self.assertEqual(restored["model"], "test")
+        with self.assertRaisesRegex(ValueError, "变更"):
+            providers.selected(result["target"])
+
+    def test_corrupt_preference_fails_closed(self):
+        providers.location().write_text("{")
+        with (
+            patch.object(codex_host, "generate") as cli,
+            self.assertRaisesRegex(ValueError, "重新保存"),
+        ):
+            server.execute("panel_generate", {"mode": "enhance", "draft": "示例"}, A)
+        cli.assert_not_called()
+        server.execute("panel_settings", {"action": "save", "provider": "codex"}, None)
+        self.assertEqual(providers.read(), providers.DEFAULT)
+
+    def test_endpoint_and_credentials(self):
+        for url in [
+            "http://example.com",
+            "https://user@example.com",
+            "https://host/v1?query=1",
+            "https://host/#fragment",
+            "http://localhost.example.com",
+            "http://127.0.0.1:0",
+            "file:///tmp/path",
+            "https://host/v1/responses",
+            "https://host/../v1",
+            "",
+        ]:
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                providers.base_url(url)
+        for url in ["https://example.com/v1", "http://localhost:9000/v1", "http://[::1]:9000/v1"]:
+            self.assertEqual(providers.base_url(url + "/"), url)
+        with self.assertRaises(ValueError):
+            server.execute("panel_settings", {"action": "key", "apiKey": "not-accepted"}, None)
+        with (
+            patch.object(credentials, "keychain", side_effect=ValueError("missing")),
+            self.assertRaises(ValueError),
+        ):
+            server.execute(
+                "panel_settings",
+                {
+                    "action": "save",
+                    "provider": "custom",
+                    "baseURL": "https://example.com",
+                    "model": "demo",
+                },
+                None,
+            )
+        self.assertFalse(providers.location().exists())
+
+    def test_api_wire_format(self):
+        profile = {"baseURL": "https://example.com/v1", "model": "example", "provider": "custom"}
+        for protocol, response, path in [
+            (
+                "chat",
+                {"choices": [{"message": {"content": " 已改写 "}, "finish_reason": "stop"}]},
+                "/v1/chat/completions",
+            ),
+            (
+                "responses",
+                {
+                    "output": [
+                        {"type": "reasoning"},
+                        {"type": "message", "content": [{"type": "output_text", "text": "已改写"}]},
+                    ]
+                },
+                "/v1/responses",
+            ),
+        ]:
+            with (
+                patch.object(credentials, "keychain", return_value="test-secret"),
+                patch("http.client.HTTPSConnection") as conn,
+            ):
+                client = conn.return_value
+                reply = client.getresponse.return_value
+                reply.status = 200
+                reply.read.return_value = json.dumps(response).encode()
+                payload = {"draft": "示例", "history": []}
+                self.assertEqual(
+                    providers.generate(dict(profile, protocol=protocol), "规则", payload), "已改写"
+                )
+                args, kwargs = client.request.call_args
+                self.assertEqual(args[:2], ("POST", path))
+                self.assertEqual(kwargs["headers"]["Authorization"], "Bearer test-secret")
+                packet = json.loads(args[2])
+                self.assertEqual(packet["model"], "example")
+                self.assertFalse(packet["stream"])
+                if protocol == "responses":
+                    self.assertFalse(packet["store"])
+                    self.assertEqual(packet["instructions"], "规则")
+                    self.assertEqual(json.loads(packet["input"]), payload)
+                else:
+                    self.assertEqual(packet["messages"][0], {"role": "system", "content": "规则"})
+                    self.assertEqual(json.loads(packet["messages"][1]["content"]), payload)
+                client.close.assert_called_once()
+
+    def test_no_redirect_or_leaked_error(self):
+        settings = {
+            "action": "test",
+            "provider": "custom",
+            "baseURL": "https://example.com/v1",
+            "model": "test",
+        }
+        for status in [200, 301, 307, 401, 429, 500]:
+            with (
+                patch.object(credentials, "keychain", return_value="test-secret"),
+                patch("http.client.HTTPSConnection") as conn,
+            ):
+                reply = conn.return_value.getresponse.return_value
+                reply.status = status
+                reply.read.return_value = b'{"choices":[{"message":{"content":"test-secret"}}]}'
+                result = server.dispatch(
+                    "tools/call", {"name": "panel_settings", "arguments": settings}
+                )
+                self.assertTrue(result["isError"])
+                self.assertNotIn("test-secret", json.dumps(result))
+                self.assertEqual(conn.return_value.request.call_count, 1)
+                self.assertFalse(providers.location().exists())
+
+    def test_reject_nontext_or_partial_api_result(self):
+        for protocol, reply in [
+            ("chat", {"choices": [{"finish_reason": "length", "message": {"content": "cut"}}]}),
+            ("chat", {"choices": [{"message": {"content": "x", "tool_calls": [{}]}}]}),
+            ("responses", {"status": "incomplete", "output": []}),
+            ("responses", {"output": [{"type": "function_call"}]}),
+            ("responses", {}),
+        ]:
+            with self.assertRaises(ValueError):
+                providers.extract(reply, protocol)
 
     def test_unknown_db_version(self):
         with sqlite3.connect(self.path) as db:
