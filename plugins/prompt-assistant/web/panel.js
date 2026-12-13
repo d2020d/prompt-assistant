@@ -1,0 +1,230 @@
+const draft = document.getElementById("draft");
+const domain = document.getElementById("domain");
+const enhance = document.getElementById("enhance");
+const suggestNext = document.getElementById("suggest-next");
+const suggestionActions = document.getElementById("suggestion-actions");
+const applySuggestion = document.getElementById("apply-suggestion");
+const clearButton = document.getElementById("clear");
+const result = document.getElementById("result");
+const resultLabel = document.getElementById("result-label");
+const copy = document.getElementById("copy");
+const saveDraftButton = document.getElementById("save-draft");
+const saveResultButton = document.getElementById("save-result");
+const count = document.getElementById("count");
+const status = document.getElementById("status");
+const model = document.getElementById("model");
+const useContext = document.getElementById("use-context");
+const contextControls = document.getElementById("context-controls");
+const conversationFilter = document.getElementById("conversation-filter");
+const conversation = document.getElementById("conversation");
+const contextStatus = document.getElementById("context-status");
+
+const segmenter = new Intl.Segmenter();
+let activeRequest;
+let showingSuggestion = false;
+let resultContextCount = 0;
+let conversationRequest;
+let conversations = [];
+let identified = null;
+let ready = false;
+useContext.checked = false;
+
+function message(text, error = false) {
+  status.textContent = text;
+  status.dataset.error = error;
+}
+
+function refresh() {
+  const length = [...segmenter.segment(draft.value.trim())].length;
+  count.textContent = `${length} / 4000`;
+  enhance.textContent = activeRequest?.mode === "enhance" ? "取消" : "增强";
+  suggestNext.textContent = activeRequest?.mode === "suggest" ? "取消建议" : "建议下一句";
+  const needsConversation = useContext.checked && !conversation.value;
+  enhance.disabled = activeRequest ? activeRequest.mode !== "enhance"
+    : !ready || length < 2 || length > 4000 || needsConversation;
+  suggestNext.disabled = !ready || activeRequest?.mode === "enhance";
+  clearButton.disabled = !draft.value && !result.value && !activeRequest;
+  resultLabel.textContent = showingSuggestion ? "下一句建议" : "改写结果";
+  result.placeholder = showingSuggestion ? "建议生成后会显示在这里" : "改写后的文本会显示在这里";
+  suggestionActions.hidden = !result.value;
+  applySuggestion.textContent = draft.value ? "替换面板草稿" : "填入面板草稿";
+  saveDraftButton.disabled = length === 0;
+  saveResultButton.disabled = !result.value;
+  copy.disabled = !result.value;
+}
+
+function reset() {
+  activeRequest?.controller.abort();
+  activeRequest = undefined;
+  result.value = "";
+  resultContextCount = 0;
+  showingSuggestion = false;
+  if (ready) message("");
+  refresh();
+}
+
+async function loadSettings() {
+  try {
+    await bridge.ready;
+    for (const [id, label] of Object.entries({
+      automatic:"自动选择", general:"通用", development:"代码开发", research:"调研分析", commerce:"商品运营"
+    })) domain.add(new Option(label, id));
+    domain.disabled = false;
+    useContext.disabled = false;
+    ready = true;
+    model.textContent = "通过本机 Codex CLI 生成 · 不自动发送";
+    message("");
+  } catch {
+    message("请从 Codex 打开面板，或在对话中使用 $prompt-assistant。", true);
+  }
+  refresh();
+}
+
+function showConversations() {
+  const query = conversationFilter.value.trim().normalize("NFKC").toLocaleLowerCase();
+  const matches = conversations.filter(item => item.title.normalize("NFKC").toLocaleLowerCase().includes(query));
+  conversation.replaceChildren(new Option("请选择会话", ""));
+  for (const item of matches) conversation.add(new Option(item.title, item.id));
+  conversation.disabled = matches.length === 0;
+  contextStatus.textContent = query
+    ? (matches.length ? `找到 ${matches.length} 个会话，请选择。` : "没有匹配的会话，请换个关键词。")
+    : (conversations.length ? "显示最近更新的最多 50 个本机会话。" : "未找到本机会话。");
+  reset();
+}
+
+async function updateContext() {
+  reset();
+  conversationRequest?.abort();
+  conversationRequest = undefined;
+  conversations = [];
+  identified = null;
+  conversationFilter.value = "";
+  conversationFilter.disabled = true;
+  conversation.replaceChildren(new Option("请选择会话", ""));
+  conversation.disabled = true;
+  contextControls.hidden = !useContext.checked;
+  contextStatus.textContent = "";
+  refresh();
+  if (!useContext.checked) return;
+
+  const controller = new AbortController();
+  conversationRequest = controller;
+  contextStatus.textContent = "正在读取本机会话列表…";
+  try {
+    const payload = await bridge.call("panel_context", {useContext:true}, controller.signal);
+    if (conversationRequest !== controller) return;
+    conversations = payload.conversations;
+    identified = payload.active;
+    conversationFilter.disabled = conversations.length === 0;
+    showConversations();
+    if (identified) {
+      conversation.value = identified;
+      contextStatus.textContent = "已识别当前会话，可手动切换。";
+    } else if (conversations.length) {
+      contextStatus.textContent = "无法识别当前会话，请手动选择。";
+    }
+  } catch (error) {
+    if (conversationRequest === controller) contextStatus.textContent = error.message;
+  } finally {
+    if (conversationRequest === controller) {
+      conversationRequest = undefined;
+      refresh();
+    }
+  }
+}
+
+async function runPrompt(mode) {
+  const suggesting = mode === "suggest";
+  if (activeRequest) {
+    if (activeRequest.mode !== mode) return;
+    reset();
+    message(suggesting ? "已取消建议。" : "已取消增强。");
+    return;
+  }
+  if (suggesting ? suggestNext.disabled : enhance.disabled) return;
+  if (suggesting && !useContext.checked) {
+    message("建议需要会话内容。请先打开「参考当前会话」。");
+    useContext.focus();
+    return;
+  }
+  if (suggesting && !conversation.value) {
+    if (!conversation.disabled) conversation.focus();
+    message("请先选择要参考的 Codex 会话。");
+    return;
+  }
+  const controller = new AbortController();
+  const request = { mode, controller };
+  activeRequest = request;
+  result.value = "";
+  resultContextCount = 0;
+  showingSuggestion = suggesting;
+  message(suggesting ? "正在根据会话建议下一句…" : "正在增强…");
+  refresh();
+  try {
+    const args = suggesting ? {mode} : {mode, draft:draft.value, domain:domain.value};
+    if (useContext.checked) {
+      args.useContext = true;
+      args.threadId = conversation.value;
+      if (identified) args.expected = identified;
+    }
+    const payload = await bridge.call("panel_generate", args, controller.signal);
+    if (activeRequest !== request) return;
+    result.value = payload.result;
+    if (suggesting) {
+      resultContextCount = 1;
+      message("建议已生成。可以填入草稿、复制或保存。");
+      return;
+    }
+    resultContextCount = payload.contextCount;
+    const summary = payload.unchanged ? "原草稿已足够清楚。" : "改写完成。";
+    const context = useContext.checked ? `带入了 ${payload.contextCount} 条用户消息片段。` : "";
+    message(summary + context);
+  } catch (error) {
+    if (activeRequest === request) message(error.message || "生成失败，请重试。", true);
+  } finally {
+    if (activeRequest === request) {
+      activeRequest = undefined;
+      refresh();
+    }
+  }
+}
+
+async function copyResult() {
+  if (!result.value) return;
+  try {
+    await navigator.clipboard.writeText(result.value);
+    message(showingSuggestion ? "已复制建议。" : "已复制，请粘贴到 Codex 输入框。");
+  } catch {
+    result.focus();
+    result.select();
+    message("已选中文本，按 ⌘C 复制。");
+  }
+}
+
+draft.addEventListener("input", reset);
+domain.addEventListener("change", reset);
+useContext.addEventListener("change", updateContext);
+conversationFilter.addEventListener("input", showConversations);
+conversation.addEventListener("change", reset);
+enhance.addEventListener("click", () => runPrompt("enhance"));
+suggestNext.addEventListener("click", () => runPrompt("suggest"));
+applySuggestion.addEventListener("click", () => {
+  if (!result.value) return;
+  draft.value = result.value;
+  reset();
+  draft.focus();
+  message("已填入面板草稿。");
+});
+clearButton.addEventListener("click", () => {
+  draft.value = "";
+  reset();
+  draft.focus();
+});
+copy.addEventListener("click", copyResult);
+draft.addEventListener("keydown", event => {
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    if (!activeRequest) runPrompt("enhance");
+  }
+});
+loadSettings();

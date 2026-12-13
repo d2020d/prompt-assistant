@@ -1,0 +1,10 @@
+{
+  "name": "prompt-workbench",
+  "interface": {"displayName": "提示词工具"},
+  "plugins": [{
+    "name": "prompt-assistant",
+    "source": {"source": "local", "path": "./plugins/prompt-assistant"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

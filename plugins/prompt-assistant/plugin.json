@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "prompt-assistant",
+  "version": "0.8.0-beta",
+  "description": "改写草稿、建议下一句，使用本机提示词模板。",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "增强 Prompt",
+        "shortDescription": "预览改写结果，按需参考会话，复用常用提示词。",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "打开增强 Prompt 面板",
+          "参考这段对话，建议下一句提示词"
+        ]
+      }
+    }
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Prompt Assistant contributors"
+  }
+}

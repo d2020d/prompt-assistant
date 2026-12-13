@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>增强 Prompt</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel.js" defer></script>
+  <script src="/library.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>增强 Prompt <small>Codex · __PROMPT_VERSION__</small></h1>
+      <p>先预览，再复制到 Codex 输入框。</p>
+    </header>
+
+    <section aria-label="原草稿">
+      <div class="row">
+        <label for="draft">原草稿</label>
+        <div class="draft-actions">
+          <button type="button" id="open-library">提示词库</button>
+          <button type="button" id="save-draft" disabled>保存草稿</button>
+        </div>
+      </div>
+      <div class="row">
+        <span id="count">0 / 4000</span>
+      </div>
+      <textarea id="draft" rows="5" placeholder="把要改写的内容粘贴到这里"></textarea>
+      <div class="row controls">
+        <label class="domain">领域 <select id="domain" disabled aria-label="领域"></select></label>
+        <div class="draft-actions">
+          <button type="button" id="enhance" class="primary" disabled>增强</button>
+          <button type="button" id="clear" disabled>清除</button>
+        </div>
+      </div>
+      <div class="context">
+        <div class="row context-actions">
+          <label><input id="use-context" type="checkbox" autocomplete="off" disabled> 参考当前会话</label>
+          <button type="button" id="suggest-next" disabled>建议下一句</button>
+        </div>
+        <p class="notice">生成会将草稿交给 Codex 模型。开启参考后读取会话标题，生成时附带所选会话片段。</p>
+        <div id="context-controls" hidden>
+          <label for="conversation-filter">按标题筛选</label>
+          <input id="conversation-filter" type="search" autocomplete="off" placeholder="输入会话标题的关键词" aria-controls="conversation" disabled>
+          <label for="conversation">选择 Codex 会话</label>
+          <select id="conversation" aria-describedby="context-status"></select>
+          <p id="context-status" role="status"></p>
+          <p>点击增强时，最近最多 5 条用户消息的文本片段会随草稿发送给模型。</p>
+          <p>「建议下一句」会把所选会话最近 5 轮中的用户消息和助手回复片段发给模型。</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="result-label">
+      <div class="row">
+        <label for="result" id="result-label">改写结果</label>
+        <div class="draft-actions">
+          <button type="button" id="save-result" disabled>保存结果</button>
+          <button type="button" id="copy" disabled>复制结果</button>
+        </div>
+      </div>
+      <textarea id="result" rows="5" readonly placeholder="改写后的文本会显示在这里"></textarea>
+      <div id="suggestion-actions" class="library-actions" hidden>
+        <button type="button" id="apply-suggestion" class="primary">填入原草稿</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">正在连接 Codex…</p>
+    </section>
+    <footer id="model"></footer>
+  </main>
+  <dialog id="library" aria-labelledby="library-title">
+    <div class="row">
+      <h2 id="library-title">提示词库</h2>
+      <button type="button" id="close-library">关闭</button>
+    </div>
+    <div id="library-browse">
+      <label for="library-search">搜索提示词</label>
+      <input id="library-search" type="search" placeholder="标题、标签或正文" autocomplete="off">
+      <div id="library-filters" aria-label="筛选模板">
+        <button type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button type="button" data-filter="pinned" aria-pressed="false">置顶</button>
+        <button type="button" data-filter="recent" aria-pressed="false">最近使用</button>
+      </div>
+      <ul id="library-entries"></ul>
+    </div>
+    <form id="library-use" hidden>
+      <h3 id="library-template"></h3>
+      <div id="library-variables"></div>
+      <pre id="library-preview" aria-label="模板预览"></pre>
+      <p class="library-example">在 Codex 对话中发送<br><code id="library-invocation"></code></p>
+      <p id="library-replace" hidden>原草稿已有内容，是否替换？</p>
+      <div class="library-actions">
+        <button type="button" data-library-back>返回</button>
+        <button type="submit" id="use-template" class="primary">填入原草稿</button>
+      </div>
+    </form>
+    <form id="library-edit" hidden>
+      <label for="template-name">名称</label>
+      <input id="template-name" type="text" autocomplete="off" required>
+      <label for="template-tags">标签（可选）</label>
+      <select id="template-tag-picker" aria-label="选择已有标签" disabled>
+        <option value="">选择已有标签</option>
+      </select>
+      <div class="tag-input">
+        <input id="template-tags" type="text" placeholder="输入新标签，可用逗号分隔" autocomplete="off">
+        <button type="button" id="add-template-tag" disabled>添加</button>
+      </div>
+      <div id="template-tag-chips" aria-label="已选标签"></div>
+      <label for="template-body">正文</label>
+      <textarea id="template-body" rows="5" required></textarea>
+      <p>用 {{变量名}} 留出每次使用时要填写的内容。</p>
+      <p id="template-context" hidden>此结果参考了会话。保存前请检查其中的项目名、路径或人物。</p>
+      <label class="pin-template"><input id="template-pinned" type="checkbox"> 置顶</label>
+      <p id="template-conflict" role="status" hidden></p>
+      <div class="library-actions">
+        <button type="button" data-library-back>返回</button>
+        <button type="button" id="update-template" hidden>仅更新正文</button>
+        <button type="submit" class="primary">保存模板</button>
+      </div>
+    </form>
+    <div id="library-delete" hidden>
+      <p id="library-delete-question"></p>
+      <div class="library-actions">
+        <button type="button" data-library-back>返回</button>
+        <button type="button" id="delete-template">确认删除</button>
+      </div>
+    </div>
+    <p id="library-status" role="status"></p>
+  </dialog>
+</body>
+</html>

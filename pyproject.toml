@@ -1,0 +1,6 @@
+[tool.ruff]
+target-version = "py39"
+line-length = 104
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_prompt_plugin.py" = ["E402"]
