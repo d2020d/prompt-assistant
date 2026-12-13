@@ -15,7 +15,7 @@
         <h1>增强 Prompt <small>Codex · __PROMPT_VERSION__</small></h1>
         <button id="provider-open" type="button" aria-label="模型设置" aria-haspopup="dialog" disabled>模型设置 ⌄</button>
       </div>
-      <p>先预览，再复制到 Codex 输入框。</p>
+      <p>发送前核对内容，改写后自行复制。</p>
     </header>
 
     <section aria-label="原草稿">
@@ -44,13 +44,14 @@
         </div>
         <p class="notice" id="provider-notice"></p>
         <div id="context-controls" hidden>
+          <button type="button" id="load-recent" hidden>切换会话</button>
           <label for="conversation-filter">按标题筛选</label>
           <input id="conversation-filter" type="search" autocomplete="off" placeholder="输入会话标题的关键词" aria-controls="conversation" disabled>
           <label for="conversation">选择 Codex 会话</label>
           <select id="conversation" aria-describedby="context-status"></select>
           <p id="context-status" role="status"></p>
-          <p>点击增强时，最近最多 5 条用户消息的文本片段会随草稿发送给模型。</p>
-          <p>「建议下一句」会把所选会话最近 5 轮中的用户消息和助手回复片段发给模型。</p>
+          <p>增强时可选最近 5 条用户消息的片段。</p>
+          <p>「建议下一句」可选最近 5 轮用户消息和助手回复的片段。确认后才发送。</p>
         </div>
       </div>
     </section>
@@ -71,6 +72,21 @@
     </section>
     <footer id="model"></footer>
   </main>
+  <dialog id="review" aria-labelledby="review-title">
+    <h2 id="review-title">发送前确认</h2>
+    <strong id="review-target"></strong>
+    <p id="review-thread"></p>
+    <label>本次发送的草稿
+      <textarea id="review-draft" rows="4" maxlength="4000" spellcheck="false" autocomplete="off"></textarea>
+    </label>
+    <div id="review-items"></div>
+    <p id="review-count" role="status"></p>
+    <p>请核对隐私信息，自动检测可能遗漏。取消勾选可排除片段。此处修改不会覆盖原草稿。</p>
+    <div class="library-actions">
+      <button id="review-cancel" type="button" autofocus>返回</button>
+      <button id="review-send" type="button" class="primary">确认发送</button>
+    </div>
+  </dialog>
   <dialog id="provider-dialog" aria-labelledby="provider-title">
     <form id="provider-form">
       <div class="row">
@@ -89,7 +105,7 @@
         <p>填到版本路径即可。远程地址须用 HTTPS，密钥请单独录入。</p>
         <div class="key-line">
           <button id="provider-key" type="button">录入或更新 API Key</button>
-          <span>macOS 钥匙串</span>
+          <button id="provider-delete" type="button">删除此地址密钥</button>
         </div>
         <label for="provider-protocol">接口类型</label>
         <select id="provider-protocol">
@@ -100,6 +116,11 @@
         <input id="provider-model" type="text" placeholder="输入服务提供的模型名称" maxlength="160" required autocomplete="off" spellcheck="false">
         <p>草稿及开启参考后选取的会话片段会发往此 API。测试只发送固定短句，可能计费。</p>
       </fieldset>
+      <details id="reset-settings">
+        <summary>清除自定义设置</summary>
+        <p>清除本机已保存的地址、接口和模型，恢复跟随 Codex。密钥会保留。若要删除密钥，请先选自定义 API 并删除对应地址的密钥。</p>
+        <button id="provider-clear" type="button">确认清除设置</button>
+      </details>
       <p id="provider-status" role="status"></p>
       <div class="library-actions">
         <button id="provider-test" type="button" hidden>测试连接</button>

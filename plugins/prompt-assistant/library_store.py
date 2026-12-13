@@ -10,6 +10,8 @@ import uuid
 from contextlib import closing
 from pathlib import Path
 
+from privacy import redact
+
 SLOT = re.compile(r"\{\{([^{}\r\n]+)\}\}")
 COLUMNS = "id,name,tags,body,pinned,revision,last_used AS lastUsed"
 STALE = "模板已更新或删除，请重新打开。"
@@ -67,26 +69,98 @@ def run(action, data, path=None):
         return perform(db, action, data)
 
 
+def tags_for(db):
+    labels = {}
+    untagged = False
+    for row in db.execute("SELECT DISTINCT tags FROM prompts"):
+        tags = [v.strip() for v in re.split(r"[,，、;；]+", row[0]) if v.strip()]
+        untagged |= not tags
+        for tag in tags:
+            labels.setdefault(key(tag), tag)
+    return {"tags": list(labels.values()), "untagged": untagged}
+
+
+def rank(title, tags, text, query):
+    if title == query:
+        return 10000
+    score = 0
+    for word in set(query.split()):
+        if title.startswith(word):
+            score += 8
+        elif word in title:
+            score += 6
+        elif word in tags:
+            score += 4
+        elif any(word in tag for tag in tags):
+            score += 2
+        elif word in text:
+            score += 1
+        else:
+            return -1
+    return score
+
+
+def browse(db, data):
+    query = key(check(data.get("query", ""), 200, True))
+    tag = data.get("tag", "")
+    filter_by = data.get("filter", "all")
+    offset = data.get("offset", 0)
+    results = []
+    for row in db.execute(
+        f"SELECT {COLUMNS} FROM prompts ORDER BY pinned DESC,last_used DESC,updated DESC,name_key"
+    ):
+        if filter_by == "pinned" and not row["pinned"] or filter_by == "recent" and not row["lastUsed"]:
+            continue
+        labels = [key(t) for t in re.split(r"[,，、;；]+", row["tags"]) if t.strip()]
+        if tag and (bool(labels) if tag == "untagged" else tag[1:] not in labels):
+            continue
+        n = len(slots(row["body"]))
+        if data.get("ready") and n:
+            continue
+        text = " ".join(redact(row["body"]).split())
+        normalized = key(text)
+        score = rank(key(row["name"]), labels, normalized, query)
+        if score < 0:
+            continue
+        # No full body, variable names or unsanitized previews on the list path.
+        excerpt = f"{len(row['body'])} 字 · 选用后查看正文"
+        hit = next((w for w in query.split() if w in normalized), None)
+        if hit and len(text) > len(hit):
+            pos = normalized.index(hit)
+            size = min(len(text) - 1, 64, max(len(hit), len(text) // 3))
+            start = min(max(0, pos - (size - len(hit)) // 2), len(text) - size)
+            excerpt = (
+                ("…" if start else "")
+                + text[start : start + size]
+                + ("…" if start + size < len(text) else "")
+            )
+        meta = {k: row[k] for k in ("id", "name", "tags", "revision", "lastUsed")}
+        meta.update(pinned=bool(row["pinned"]), excerpt=excerpt)
+        results.append((score, {"entry": meta, "variableCount": n}))
+    results.sort(key=lambda pair: -pair[0])
+    return {"items": [v for _, v in results[offset : offset + 50]], "total": len(results)}
+
+
 def perform(db, action, data):
-    if action in ("list", "search"):
+    if action == "tags":
+        return tags_for(db)
+    if action == "list":
+        return browse(db, data)
+    if action == "search":
         query = key(check(data.get("query", ""), 200, True))
         results = []
         for row in db.execute(
-            f"""SELECT {COLUMNS} FROM prompts
-                ORDER BY name_key=? DESC, pinned DESC,last_used DESC,updated DESC,name_key""",
+            f"SELECT {COLUMNS} FROM prompts ORDER BY name_key=? DESC,pinned DESC,last_used DESC,updated DESC,name_key",
             (query,),
         ):
             entry = dict(row)
+            if not any(query in key(entry[k]) for k in ("name", "tags")):
+                continue
             entry["pinned"] = bool(entry["pinned"])
-            if action == "search":
-                if not any(query in key(entry[k]) for k in ("name", "tags")):
-                    continue
-                variables = slots(entry.pop("body"))
-                results.append(dict(entry, variables=variables))
-                if len(results) == 20:
-                    break
-            else:
-                results.append(dict(entry=entry, variables=slots(entry["body"])))
+            entry["variables"] = slots(entry.pop("body"))
+            results.append(entry)
+            if len(results) == 20:
+                break
         return {"items": results}
 
     now = int(time.time() * 1000)
@@ -100,6 +174,14 @@ def perform(db, action, data):
         ).fetchone()
         if not current:
             raise ValueError(STALE)
+    if action == "get":
+        return {"entry": dict(current), "variables": slots(current["body"])}
+    if action == "pin":
+        db.execute(
+            "UPDATE prompts SET pinned=?,revision=revision+1 WHERE id=? AND revision=?",
+            (int(data["pinned"]), *version),
+        )
+        return {"ok": True}
     if action == "delete":
         db.execute("DELETE FROM prompts WHERE id=? AND revision=?", version)
     elif action in ("render", "preview"):
@@ -133,7 +215,7 @@ def perform(db, action, data):
             raise ValueError("请检查置顶选项。")
         fields = (name, key(name), tags, body, pinned, now)
         duplicate = db.execute(
-            f"SELECT {COLUMNS} FROM prompts WHERE name_key=?", (key(name),)
+            "SELECT id,name,tags,pinned,revision FROM prompts WHERE name_key=?", (key(name),)
         ).fetchone()
         if duplicate and (not current or current["id"] != duplicate["id"]):
             return {"conflict": dict(duplicate)}

@@ -25,6 +25,7 @@ RUNTIME = [CATALOG, Path("install.sh"), Path("scripts/install.py")] + [
         "prompt_core.py",
         "codex_host.py",
         "providers.py",
+        "privacy.py",
         "credentials.py",
         "skills/prompt-assistant/SKILL.md",
         "web/index.html",
@@ -105,7 +106,7 @@ def smoke(folder):
         and f"Codex · {VERSION}" in html
         and 'id="provider-open"' in html
         and "跟随 Codex" in html
-        and {"panel_settings", "panel_generate", "panel_context"} <= tools.keys()
+        and {"panel_settings", "panel_generate", "panel_context", "panel_review"} <= tools.keys()
         and replies[4].get("structuredContent", {}).get("version") == VERSION
     ):
         raise RuntimeError("Panel version, thread entrypoint or model settings mismatch. 请重新安装。")

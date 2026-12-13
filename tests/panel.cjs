@@ -11,9 +11,10 @@ const folder = path.resolve(__dirname,"../plugins/prompt-assistant");
 const child = spawn("python3",["-B","-c",`
 import server
 server.host.generate = lambda rules, p: '请逐日列出最近 7 天的日志。' if 'draft' in p else '请验证输出是否按天排列。'
-server.host.history = lambda m, p: {'data': [{'id':'11111111-1111-1111-1111-111111111111','name':'日志验收'}]} if m=='thread/list' else {'data':[{'items':[{'type':'userMessage','content':[{'type':'text','text':'看最近7天日志'}]}]}]}
+server.host.history = lambda m, p: {'thread':{'id':p['threadId'],'name':'日志验收'}} if m=='thread/read' else {'data': [{'id':'11111111-1111-1111-1111-111111111111','name':'日志验收'}]} if m=='thread/list' else {'data':[{'items':[{'type':'userMessage','content':[{'type':'text','text':'看最近7天日志'}]},{'type':'agentMessage','text':'邮箱 user@example.com','phase':'final_answer'}]}]}
 server.providers.credentials.keychain = lambda base: 'synthetic-token'
 server.providers.credentials.enter_key = lambda base: None
+server.providers.credentials.remove_key = lambda base: None
 def custom(config, instructions, payload):
     if config['model']=='bad-model': raise ValueError('API 返回 HTTP 401，请检查 API Key。')
     if payload.get('draft') == 'OK': return 'OK'
@@ -73,13 +74,19 @@ async function main(){
       if(process.env.PANEL_FRAMES)
         await page.screenshot({path:path.join(process.env.PANEL_FRAMES, index+".png")});
     };
+    const send = async id => {
+      await el(id).click();
+      await el("review-send").waitFor();
+      if (await el("draft").inputValue() === "看7天日志") await capture("confirm");
+      await el("review-send").click();
+    };
     await el("open-library").click();
     await f.locator(".library-empty").waitFor();
     await el("new-template").click();
     await el("template-name").fill("临时模板");
     await el("template-body").fill("测试新建和删除");
     await f.getByText("保存模板",{exact:true}).click();
-    await f.locator("summary").click();
+    await f.locator("#library summary").click();
     await f.locator(".template-menu button",{hasText:"删除"}).click();
     await el("delete-template").click();
     await f.locator(".library-empty").waitFor();
@@ -95,6 +102,15 @@ async function main(){
     await openSettings();
     assert.equal(await el("provider-mode").inputValue(),"codex");
     await el("provider-mode").selectOption("custom");
+    const risky = "sk-" + "K".repeat(24);
+    const beforeKey = calls.length;
+    await el("provider-url").fill("https://example.com/v1/"+risky);
+    await el("provider-key").click();
+    assert.equal(calls.length,beforeKey);
+    await el("provider-url").fill("https://example.com/v1");
+    await el("provider-model").fill(risky);
+    await el("provider-test").click();
+    assert.equal(calls.length,beforeKey);
     await el("provider-url").fill("http://example.com/v1");
     await el("provider-model").fill("demo-model");
     await el("provider-test").click();
@@ -116,19 +132,19 @@ async function main(){
     assert(!await el("use-context").isChecked());
     assert.equal(await el("draft").inputValue(),"仅保留这条草稿");
     assert.match(await el("provider-notice").innerText(),/example.com/);
-    await el("enhance").click();
+    await send("enhance");
     await f.getByText("改写完成。").waitFor();
     assert.equal(await el("result").inputValue(),"自定义改写");
     await el("use-context").check();
     await f.getByText("已识别当前会话",{exact:false}).waitFor();
-    await el("suggest-next").click();
+    await send("suggest-next");
     await f.getByText("建议已生成。",{exact:false}).waitFor();
     assert.equal(await el("result").inputValue(),"自定义建议");
     await openSettings();
     assert.equal(await el("provider-model").inputValue(),"demo-model");
     await el("provider-model").fill("bad-model");
     await el("provider-save").click();
-    await el("enhance").click();
+    await send("enhance");
     await f.getByText("API 返回 HTTP 401",{exact:false}).waitFor();
     assert.equal(await el("draft").inputValue(),"仅保留这条草稿");
     assert.equal(await el("result").inputValue(),"");
@@ -140,13 +156,25 @@ async function main(){
     await el("clear").click();
     await page.setViewportSize({width:340,height:820});
     calls.length=0;
+    await el("draft").fill("整理 "+risky);
+    await el("enhance").click();
+    assert.equal(await el("review-draft").inputValue(),"整理 [已遮蔽]");
+    await el("review-cancel").click();
+    assert.equal(calls.length,0);
+    assert.equal(await el("draft").inputValue(),"整理 "+risky);
+    await el("enhance").click();
+    await el("review-send").click();
+    await f.getByText("改写完成。").waitFor();
+    assert(!JSON.stringify(calls).includes(risky));
+    assert.equal(calls.at(-1).arguments.draft,"整理 [已遮蔽]");
+    calls.length=0;
     await el("draft").fill("看7天日志");
     assert.equal(await el("draft").evaluate(el=>getComputedStyle(el).boxSizing),"border-box");
     await capture(1);
     await el("suggest-next").click();
     assert(!await el("use-context").isChecked());
     assert.equal(calls.length,0);
-    await el("enhance").click();
+    await send("enhance");
     await el("copy").waitFor({state:"visible"});
     await f.getByText("改写完成。").waitFor();
     await capture(2);
@@ -161,8 +189,26 @@ async function main(){
     await el("use-context").check();
     await f.getByText("已识别当前会话",{exact:false}).waitFor();
     assert.equal(await el("conversation").inputValue(),current);
+    assert(!await el("conversation-filter").isVisible());
+    assert.equal(calls.at(-1).arguments.recent,false);
+    await el("load-recent").click();
+    await el("conversation-filter").waitFor();
+    assert.equal(calls.at(-1).arguments.recent,true);
+    assert.equal(await el("conversation").inputValue(),current);
     await el("suggest-next").click();
+    await el("review").waitFor();
+    assert.equal(calls.at(-1).name,"panel_review");
+    assert(!((await el("review-items").innerText()).includes("user@example.com")));
+    const checks = f.locator("#review-items input");
+    await checks.first().uncheck();
+    assert(await el("review-send").isDisabled());
+    await checks.first().check();
+    await checks.last().uncheck();
+    assert(!await el("review-draft").isVisible());
+    await capture("review");
+    await el("review-send").click();
     await f.getByText("建议已生成。",{exact:false}).waitFor();
+    assert.deepEqual(calls.at(-1).arguments.include,[0]);
     assert.equal(calls.at(-1).arguments.useContext,true);
     assert.equal(calls.at(-1).arguments.expected,current);
     await el("apply-suggestion").click();
@@ -173,7 +219,7 @@ async function main(){
     await f.getByText("无法识别当前会话",{exact:false}).waitFor();
     assert.equal(await el("conversation").inputValue(),"");
     await el("conversation").selectOption({label:"日志验收"});
-    await el("enhance").click();
+    await send("enhance");
     await el("save-result").click();
     await el("template-name").fill("日志测试");
     await el("template-tags").fill("开发");
@@ -204,6 +250,7 @@ async function main(){
     await capture(6);
     await el("save-draft").click();
     await f.locator("#template-tag-picker option",{hasText:"开发"}).waitFor({state:"attached"});
+    assert.equal(calls.at(-1).arguments.action,"tags");
     await el("close-library").click();
     assert(await f.locator("body").evaluate(b=>b.scrollWidth<=window.innerWidth));
     const open=async()=>{
@@ -217,21 +264,30 @@ async function main(){
         assert(await el(id).evaluate(n=>n.scrollWidth<=n.clientWidth),id+" overflowed");
       }
     };
+    const settled=async()=>{await f.locator("#library-entries:not([aria-busy])").waitFor();};
     await open();
     await filter("recent").click();
+    await settled();
     assert.equal(await count.innerText(),"1 条");
     await el("library-ready").check();
+    await settled();
     await f.getByText("查看全部",{exact:true}).click();
+    await settled();
     assert.equal(await count.innerText(),"6 条");
     await filter("pinned").click();
+    await settled();
     assert.equal(await rows.count(),2);
     await f.locator(".template-tags button",{hasText:"开发"}).click();
+    await settled();
     assert.equal(await rows.count(),1);
     await filter("all").click();
+    await settled();
     assert.equal(await rows.count(),3);
     await el("library-ready").check();
+    await settled();
     assert.equal(await rows.count(),2);
     await search.fill("开发 超时");
+    await settled();
     assert.equal(await rows.count(),1);
     assert.equal(await f.locator(".template-excerpt mark").innerText(),"超时");
     await page.setViewportSize({width:320,height:560});
@@ -239,18 +295,23 @@ async function main(){
     await assertFit();
     await capture("search");
     await search.press("Enter");
+    await el("use-template").waitFor();
     assert.equal(await el("use-template").innerText(),"替换草稿");
     assert.equal(await el("draft").inputValue(),"查看 7 天日志");
     await page.keyboard.press("Escape");
     assert.equal(await search.inputValue(),"开发 超时");
     assert.equal(await rows.count(),1);
     await el("library-reset").click();
+    await settled();
     await el("library-tag").selectOption({label:"未分类"});
+    await settled();
     assert.equal(await rows.count(),1);
     await el("library-reset").click();
+    await settled();
     await f.getByRole("button",{name:"展开全部标签"}).click();
     assert(await f.locator(".template-tags button",{hasText:"会议"}).isVisible());
     await search.fill("日志");
+    await settled();
     await search.dispatchEvent("keydown",{key:"Enter",isComposing:true});
     assert(await search.isVisible());
     await search.press("ArrowDown");
@@ -259,12 +320,15 @@ async function main(){
     await f.locator("#library-use [data-library-back]").click();
     assert.equal(await search.inputValue(),"日志");
     await el("library-reset").click();
-    await f.locator("summary").first().click();
+    await settled();
+    await f.locator("#library summary").first().click();
     await f.locator(".template-menu[open] button",{hasText:"取消置顶"}).click();
     await f.locator("#library:not([aria-busy]) .template-link").first().waitFor();
     await filter("pinned").click();
+    await settled();
     assert.equal(await rows.count(),1);
     await el("library-reset").click();
+    await settled();
     await el("library-entries").evaluate(n=>n.scrollTop=n.scrollHeight);
     const scroll=()=>el("library-entries").evaluate(n=>n.scrollTop);
     const before=await scroll();
@@ -299,17 +363,30 @@ async function main(){
     await el("library-compact").click();
     await page.setViewportSize({width:720,height:740});
     await f.locator(".library-more button").click();
+    await settled();
     assert.equal(await rows.count(),55);
     await search.fill("[.*]");
+    await settled();
     assert.equal(await f.locator(".template-excerpt mark").innerText(),"[.*]");
     assert.equal(await f.locator(".template-excerpt b").count(),0);
     await search.fill("检查");
+    await settled();
     assert.deepEqual(await f.locator(".template-link strong").allTextContents(),["检查","检查格式","一般检查"]);
     await assertFit();
     await capture("wide");
     await search.press("Enter");
     await el("library").waitFor({state:"hidden"});
     assert.equal(await el("draft").inputValue(),"保留原格式。");
+    await openSettings();
+    await el("provider-mode").selectOption("custom");
+    await el("provider-delete").click();
+    await f.getByText("已移除此地址的本机密钥。").waitFor();
+    assert.equal(calls.at(-1).arguments.confirmed,true);
+    await f.locator("#reset-settings summary").click();
+    await el("provider-clear").click();
+    await f.getByText("已清除设置，钥匙串密钥保留。").waitFor();
+    assert.equal(await el("provider-url").inputValue(),"");
+    await el("provider-close").click();
     assert.deepEqual(errors,[]);
     if (process.env.PANEL_CAPTURE) await page.screenshot({path:process.env.PANEL_CAPTURE});
     console.log("PASS • iframe bridge, opt-in, auto/manual, preview, copy fallback, apply, clear, library, tags, filtering, keyboard, pagination and responsive layout");

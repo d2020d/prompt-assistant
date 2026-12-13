@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import credentials
+from privacy import safe_setting
 
 DEFAULT = {"provider": "codex", "baseURL": "", "model": "", "protocol": "chat"}
 PATHS = {"chat": "/chat/completions", "responses": "/responses"}
@@ -27,7 +28,7 @@ def location():
 
 
 def base_url(value):
-    value = value.strip().rstrip("/")
+    value = safe_setting(value.strip().rstrip("/"))
     if not re.fullmatch(r"[a-zA-Z0-9.:/\[\]_-]{1,400}", value):
         raise ValueError("请输入不含凭据、参数和片段的 Base URL。")
     try:
@@ -49,7 +50,7 @@ def base_url(value):
 
 
 def profile(fields):
-    model = fields.get("model", "").strip()
+    model = safe_setting(fields.get("model", "").strip())
     protocol = fields.get("protocol", "chat")
     if not re.fullmatch(r"[a-zA-Z0-9._:/@+-]{1,160}", model) or protocol not in PATHS:
         raise ValueError("请检查模型 ID 和接口类型。")
@@ -95,6 +96,19 @@ def save(settings):
 
 def settings(args):
     action = args["action"]
+    if action in ("clear", "deleteKey"):
+        if not args.get("confirmed"):
+            raise ValueError("请先确认清除范围。")
+        if action == "clear":
+            location().unlink(missing_ok=True)
+        else:
+            base = base_url(args.get("baseURL", ""))
+            credentials.remove_key(base)
+            value = read()
+            if value["baseURL"] == base and value["provider"] == "custom":
+                save(dict(value, provider="codex"))
+        value = read()
+        return dict(value, target=token(value))
     if action == "key":
         credentials.enter_key(base_url(args.get("baseURL", "")))
         return {"ok": True}

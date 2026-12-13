@@ -61,13 +61,15 @@ def verify(process, cwd):
         assert service["tools"]["open_panel"]["title"] == f"增强 Prompt · {VERSION}"
         assert meta["openai/ui"]["entrypoints"] == [{"type": "thread"}]
         assert meta["ui"]["resourceUri"] == f"ui://prompt-assistant/{VERSION}/panel.html"
-        assert "panel_settings" in service["tools"]
+        assert {"panel_settings", "panel_review"} <= service["tools"].keys()
         target = {"threadId": tid, "server": service["name"]}
         resource = send("mcpServer/resource/read", dict(target, uri=meta["ui"]["resourceUri"]), i + 2)
         page = resource["contents"][0]
         assert page["uri"] == meta["ui"]["resourceUri"]
         assert "ui/initialize" in page["text"] and f"Codex · {VERSION}" in page["text"]
         assert 'id="provider-open"' in page["text"] and "跟随 Codex" in page["text"]
+        assert 'id="review-send"' in page["text"] and 'id="provider-clear"' in page["text"]
+        assert "__PRIVACY_RULES__" not in page["text"]
         opened = send("mcpServer/tool/call", dict(target, tool="open_panel", arguments={}), i + 3)
         assert opened["structuredContent"]["threadBound"] is True
         assert opened["structuredContent"]["version"] == VERSION

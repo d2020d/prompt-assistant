@@ -22,7 +22,8 @@
   const remove = document.getElementById("library-delete");
   const feedback = document.getElementById("library-status");
   const close = document.getElementById("close-library");
-  let items = [];
+  let pageRequest;
+  let total = 0;
   let visibleItems = [];
   let filter = "all";
   let tagChoices = [];
@@ -57,7 +58,7 @@
 
   async function request(action, fields = {}, signal) {
     const data = await bridge.call("panel_library", {action, ...fields}, signal);
-    return action === "list" ? data.items : data;
+    return data;
   }
 
   const normalize = value => value.trim().normalize("NFKC").toLocaleLowerCase();
@@ -107,9 +108,9 @@
     tagChoices = [];
     renderTagOptions("正在读取已有标签…");
     try {
-      const entries = await request("list", {}, controller.signal);
+      const entries = await request("tags", {}, controller.signal);
       if (controller.signal.aborted) return;
-      tagChoices = uniqueTags(entries.flatMap(({ entry }) => splitTags(entry.tags)))
+      tagChoices = entries.tags
         .sort((a, b) => a.localeCompare(b, "zh-CN"));
       renderTagOptions();
     } catch {
@@ -136,39 +137,18 @@
   const compact = document.getElementById("library-compact");
   const clearFilters = document.getElementById("library-reset");
   const create = document.getElementById("new-template");
-  const pageSize = 50;
+
   let returnFocus;
   let scrollPosition = 0;
 
-  function indexTemplate(item) {
-    const {name, tags, body} = item.entry;
-    const labels = uniqueTags(splitTags(tags));
-    return {...item, labels, keys: labels.map(normalize), title: normalize(name), text: normalize(body)};
-  }
-
-  function populateTags() {
+  function populateTags({tags,untagged}) {
     const previous = tagFilter.value;
-    const labels = uniqueTags(items.flatMap(item => item.labels)).sort((a,b) => a.localeCompare(b, "zh-CN"));
     tagFilter.replaceChildren(new Option("全部标签", ""));
-    for (const label of labels) tagFilter.add(new Option(label, "#" + normalize(label)));
-    if (items.some(item => !item.labels.length)) tagFilter.add(new Option("未分类", "untagged"));
+    for (const label of tags.sort((a,b) => a.localeCompare(b, "zh-CN")))
+      tagFilter.add(new Option(label, "#" + normalize(label)));
+    if (untagged) tagFilter.add(new Option("未分类", "untagged"));
     tagFilter.value = previous;
     if (tagFilter.selectedIndex < 0) tagFilter.selectedIndex = 0;
-  }
-
-  // Require every word, allowing different words to match different fields.
-  function relevance(item, query, words) {
-    if (item.title === query) return Infinity;
-    let score = 0;
-    for (const word of words) {
-      if (item.title.startsWith(word)) score += 8;
-      else if (item.title.includes(word)) score += 6;
-      else if (item.keys.includes(word)) score += 4;
-      else if (item.keys.some(key => key.includes(word))) score += 2;
-      else if (item.text.includes(word)) score += 1;
-      else return -1;
-    }
-    return score;
   }
 
   // Never insert template or search text as HTML or a regular expression.
@@ -210,7 +190,7 @@
     const label = button("", () => selectTemplate(item), "template-link");
     label.setAttribute("aria-label", entry.name);
     label.title = entry.name;
-    label.setAttribute("aria-description", [entry.pinned ? "已置顶" : "", labels.join("、"), entry.body.slice(0, 90)].filter(Boolean).join("，"));
+    label.setAttribute("aria-description", [entry.pinned ? "已置顶" : "", labels.join("、"), entry.excerpt].filter(Boolean).join("，"));
     const title = document.createElement("strong");
     if (entry.pinned) {
       const pin = document.createElement("span");
@@ -221,10 +201,10 @@
     highlight(title, entry.name, words);
     const action = document.createElement("span");
     action.className = "template-action";
-    action.textContent = item.variables.length ? "填 " + item.variables.length + " 项" : draft.value ? "预览" : "使用";
+    action.textContent = item.variableCount ? "填 " + item.variableCount + " 项" : draft.value ? "预览" : "使用";
     const excerpt = document.createElement("span");
     excerpt.className = "template-excerpt";
-    highlight(excerpt, entry.body.replace(/\s+/gu, " ").trim(), words, true);
+    highlight(excerpt, entry.excerpt, words, true);
     label.append(title, action, excerpt);
     row.append(label);
     if (labels.length) {
@@ -266,31 +246,14 @@
     menu.title = "更多操作";
     const erase = button("删除", () => openDelete(entry));
     erase.setAttribute("aria-label", "删除 " + entry.name);
-    const change = button("编辑", () => openEdit(entry));
+    const change = button("编辑", () => perform(async () => openEdit((await request("get", version(entry))).entry)));
     change.setAttribute("aria-label", "编辑 " + entry.name);
-    actions.append(menu, button("查看详情", () => openUse(item)), button(entry.pinned ? "取消置顶" : "置顶", () => perform(async () => {
-      const {name, tags, body, pinned} = entry;
-      const reply = await request("save", {...version(entry), name, tags, body, pinned: !pinned});
-      if (reply.conflict) throw new Error("模板已发生变化，请重新打开提示词库。");
+    actions.append(menu, button("查看详情", () => inspectTemplate(entry)), button(entry.pinned ? "取消置顶" : "置顶", () => perform(async () => {
+      await request("pin", {...version(entry), pinned: !entry.pinned});
       await openBrowse();
     })), change, erase);
     row.append(actions);
     return row;
-  }
-
-  function appendPage(words, offset = 0) {
-    const rows = visibleItems.slice(offset, offset + pageSize).map(item => templateRow(item, words));
-    list.append(...rows);
-    if (offset + pageSize < visibleItems.length) {
-      const next = document.createElement("li");
-      next.className = "library-more";
-      next.append(button("显示更多", () => {
-        next.remove();
-        appendPage(words, offset + pageSize);
-        list.children[offset + pageSize].querySelector(".template-link").focus();
-      }));
-      list.append(next);
-    }
   }
 
   function clearSelection() {
@@ -307,52 +270,60 @@
     search.focus();
   }
 
-  function renderList() {
+  async function renderList(more = false) {
+    const offset = more === true ? visibleItems.length : 0;
     const query = normalize(search.value);
     const words = [...new Set(query.split(/\s+/u).filter(Boolean))];
     const tag = tagFilter.value;
-    const matches = [];
-    for (const item of items) {
-      if (filter === "pinned" && !item.entry.pinned) continue;
-      if (filter === "recent" && !item.entry.lastUsed) continue;
-      if (tag === "untagged" ? item.labels.length : tag && !item.keys.includes(tag.slice(1))) continue;
-      if (ready.checked && item.variables.length) continue;
-      const score = relevance(item, query, words);
-      if (score >= 0) matches.push({item, score});
-    }
-    matches.sort((a, b) => b.score - a.score ||
-      (filter === "recent" ? b.item.entry.lastUsed - a.item.entry.lastUsed : 0));
-    visibleItems = matches.map(match => match.item);
+    pageRequest?.abort();
+    const signal = (pageRequest = new AbortController()).signal;
     clearFilters.hidden = !(query || tag || ready.checked || filter !== "all");
-    count.textContent = visibleItems.length + " 条";
-    list.replaceChildren();
-    list.scrollTop = 0;
-    appendPage(words);
-    if (!visibleItems.length) {
-      const empty = document.createElement("li");
-      empty.className = "library-empty";
-      if (!items.length) empty.append("还没有提示词", button("新建提示词", () => openEdit()));
-      else {
-        const reason = query || tag || ready.checked ? "没有符合条件的提示词" :
-          filter === "pinned" ? "还没有置顶提示词" : "还没有使用记录";
-        empty.append(reason, button("查看全部", resetFilters));
+    if (!offset) {
+      visibleItems = [];
+      list.replaceChildren();
+      list.scrollTop = 0;
+    }
+    list.setAttribute("aria-busy","true");
+    try {
+      const data = await request("list",{query,tag,filter,ready:ready.checked,offset},signal);
+      if (signal.aborted) return;
+      total = data.total;
+      count.textContent = total + " 条";
+      list.querySelector(".library-more")?.remove();
+      const rows = data.items.map(item => ({...item,labels:uniqueTags(splitTags(item.entry.tags))}));
+      visibleItems.push(...rows);
+      list.append(...rows.map(item=>templateRow(item,words)));
+      if (offset) list.children[offset]?.querySelector(".template-link")?.focus();
+      if (visibleItems.length < total) {
+        const next = document.createElement("li");
+        next.className = "library-more";
+        next.append(button("显示更多", () => renderList(true)));
+        list.append(next);
       }
-      list.append(empty);
+      if (!total) {
+        const empty = document.createElement("li");
+        empty.className = "library-empty";
+        if (clearFilters.hidden) empty.append("还没有提示词", button("新建提示词", () => openEdit()));
+        else empty.append("没有符合条件的提示词",button("查看全部", resetFilters));
+        list.append(empty);
+      }
+      feedback.textContent = "";
+    } catch (error) {
+      if (!signal.aborted) feedback.textContent = error.message;
+    } finally {
+      if (!signal.aborted) list.removeAttribute("aria-busy");
     }
   }
 
   async function openBrowse() {
     show(browse);
     list.replaceChildren();
-    items = [];
     visibleItems = [];
     count.textContent = "";
     feedback.textContent = "正在读取提示词…";
     search.focus();
-    items = (await request("list")).map(indexTemplate);
-    populateTags();
-    renderList();
-    feedback.textContent = "";
+    populateTags(await request("tags"));
+    await renderList();
   }
 
   function backToList() {
@@ -368,11 +339,15 @@
   }
 
   function selectTemplate(item) {
-    if (item.variables.length || draft.value) {
-      openUse(item);
+    if (item.variableCount || draft.value) {
+      inspectTemplate(item.entry);
     } else {
       perform(() => insertTemplate(item.entry, {}));
     }
+  }
+
+  function inspectTemplate(entry) {
+    perform(async () => openUse(await request("get",version(entry))));
   }
 
   function openUse({ entry, variables: names }) {
@@ -509,7 +484,7 @@
   });
   clearFilters.addEventListener("click", resetFilters);
   create.addEventListener("click", () => { if (!busy) openEdit(); });
-  dialog.addEventListener("close", () => { if (!dialog.open) tagRequest?.abort(); });
+  dialog.addEventListener("close", () => { if (!dialog.open) { tagRequest?.abort(); pageRequest?.abort(); selected = undefined; preview.textContent = ""; body.value = ""; variables.replaceChildren(); } });
   for (const back of dialog.querySelectorAll("[data-library-back]")) {
     back.addEventListener("click", () => { if (!busy) backToList(); });
   }
@@ -531,7 +506,7 @@
     if (event.target !== search && index < 0) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (event.key === "ArrowDown" && index === cards.length - 1 && cards.length < visibleItems.length)
+      if (event.key === "ArrowDown" && index === cards.length - 1 && cards.length < total)
         list.querySelector(".library-more button").click();
       else if (event.key === "ArrowDown") cards[Math.min(index + 1, cards.length - 1)].focus();
       else if (index === 0) search.focus();

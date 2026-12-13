@@ -42,12 +42,14 @@ const providerKey = document.getElementById("provider-key");
 const providerTest = document.getElementById("provider-test");
 const providerClose = document.getElementById("provider-close");
 let providerTarget;
+let providerLabel;
 let configuring = false;
 
 function displayProvider(settings) {
   providerTarget = settings.target;
   const custom = settings.provider === "custom";
   const label = custom ? settings.model : "跟随 Codex";
+  providerLabel = custom ? settings.baseURL + " · " + settings.model + " · " + settings.protocol : "跟随 Codex · 本机 CLI 默认模型";
   providerButton.textContent = label + " ⌄";
   providerButton.title = "模型设置 · " + label;
   model.textContent = (custom ? settings.protocol === "chat" ? "Chat Completions" : "Responses"
@@ -68,7 +70,18 @@ function renderProviderForm() {
 async function configure(action) {
   if (configuring) return;
   const args = {action};
-  if (action === "key") {
+  if (action !== "read" && action !== "clear" && providerMode.value === "custom") {
+    if (riskySetting(providerURL.value) || /[?#@]/.test(providerURL.value) ||
+        !/^[a-zA-Z0-9.:/\[\]_-]+$/.test(providerURL.value) || riskySetting(providerModel.value)) {
+      providerStatus.dataset.error = "true";
+      providerStatus.textContent = "请移除地址或模型名中的凭据、查询参数或敏感内容。";
+      return;
+    }
+  }
+  if (action === "clear") {
+    args.confirmed = true;
+  } else if (action === "key" || action === "deleteKey") {
+    if (action === "deleteKey") args.confirmed = true;
     if (!providerURL.reportValidity()) return;
     args.baseURL = providerURL.value;
   } else if (action !== "read") {
@@ -82,15 +95,15 @@ async function configure(action) {
   }
   configuring = true;
   providerStatus.dataset.error = "false";
-  providerStatus.textContent = {read:"正在读取…", key:"请在 macOS 弹窗核对地址并输入密钥。", test:"正在测试…", save:"正在保存…"}[action];
+  providerStatus.textContent = {clear:"正在清除设置…",deleteKey:"请在系统窗口核对地址并确认删除。",read:"正在读取…", key:"请在 macOS 弹窗核对地址并输入密钥。", test:"正在测试…", save:"正在保存…"}[action];
   const controls = [...providerForm.querySelectorAll("input,select,button")];
   controls.forEach(control => control.disabled = true);
   try {
     const settings = await bridge.call("panel_settings", args);
-    if (action === "read" || action === "save") {
+    if (["read","save","clear","deleteKey"].includes(action)) {
       const changed = settings.target !== providerTarget;
       displayProvider(settings);
-      if (changed) {
+      if (changed || action === "clear" || action === "deleteKey") {
         useContext.checked = false;
         updateContext();
       }
@@ -99,6 +112,9 @@ async function configure(action) {
       providerModel.value = settings.model;
       providerProtocol.value = settings.protocol;
       renderProviderForm();
+      document.getElementById("reset-settings").open = false;
+      if (action === "clear") providerStatus.textContent = "已清除设置，钥匙串密钥保留。";
+      if (action === "deleteKey") providerStatus.textContent = "已移除此地址的本机密钥。";
       if (action === "save") {
         providerDialog.close();
         message(changed ? "模型设置已更新。会话参考已关闭。" : "模型设置已保存。");
@@ -128,6 +144,8 @@ providerDialog.addEventListener("cancel", event => { if (configuring) event.prev
 providerClose.addEventListener("click", () => providerDialog.close());
 providerMode.addEventListener("change", renderProviderForm);
 providerCustom.addEventListener("input", () => { providerStatus.textContent = ""; });
+document.getElementById("provider-delete").addEventListener("click", () => configure("deleteKey"));
+document.getElementById("provider-clear").addEventListener("click", () => configure("clear"));
 providerKey.addEventListener("click", () => configure("key"));
 providerTest.addEventListener("click", () => configure("test"));
 providerForm.addEventListener("submit", event => {
@@ -203,7 +221,10 @@ function showConversations() {
   reset();
 }
 
-async function updateContext() {
+const loadRecent = document.getElementById("load-recent");
+async function updateContext(recent = false) {
+  loadRecent.hidden = true;
+  conversationFilter.hidden = conversationFilter.labels[0].hidden = true;
   reset();
   conversationRequest?.abort();
   conversationRequest = undefined;
@@ -220,10 +241,12 @@ async function updateContext() {
 
   const controller = new AbortController();
   conversationRequest = controller;
-  contextStatus.textContent = "正在读取本机会话列表…";
+  contextStatus.textContent = recent ? "正在读取本机会话列表…" : "正在识别当前会话…";
   try {
-    const payload = await bridge.call("panel_context", {useContext:true}, controller.signal);
+    const payload = await bridge.call("panel_context", {useContext:true,recent}, controller.signal);
     if (conversationRequest !== controller) return;
+    loadRecent.hidden = !payload.currentOnly;
+    conversationFilter.hidden = conversationFilter.labels[0].hidden = payload.currentOnly;
     conversations = payload.conversations;
     identified = payload.active;
     conversationFilter.disabled = conversations.length === 0;
@@ -242,6 +265,94 @@ async function updateContext() {
       refresh();
     }
   }
+}
+
+const review = document.getElementById("review");
+const reviewDraft = document.getElementById("review-draft");
+const reviewItems = document.getElementById("review-items");
+const reviewCount = document.getElementById("review-count");
+const sendReview = document.getElementById("review-send");
+const patterns = __PRIVACY_RULES__.map(rule => new RegExp(rule, "gi"));
+const mask = value => patterns.reduce((text, rule) => text.replace(rule, "[已遮蔽]"), value);
+
+function riskySetting(value) {
+  return mask(value) !== value ||
+    /(?:^|[\/.:@_-])(?:[a-f0-9]{32,}|[a-zA-Z0-9]{40,})(?:$|[/.])/i.test(value);
+}
+
+async function confirmRequest(args, signal) {
+  const isSuggestion = args.mode === "suggest";
+  const snapshot = args.useContext ? await bridge.call("panel_review", {
+    mode:args.mode, target:args.target, useContext:true, threadId:args.threadId,
+    ...(args.expected ? {expected:args.expected} : {})
+  },signal) : {items:[]};
+  if (signal.aborted) return false;
+  const {items} = snapshot;
+  reviewDraft.parentElement.hidden = isSuggestion;
+  reviewDraft.value = isSuggestion ? "" : mask(args.draft.trim());
+  document.getElementById("review-target").textContent = providerLabel;
+  document.getElementById("review-thread").textContent = args.useContext ?
+    "参考会话 · " + conversation.selectedOptions[0].text : "未使用会话历史";
+  reviewItems.replaceChildren();
+  const checks = items.map(item => {
+    const row = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = true;
+    const text = document.createElement("span");
+    text.textContent = item.text;
+    row.append(input, item.role === "user" ? "用户" : "助手",text);
+    reviewItems.append(row);
+    return input;
+  });
+  function selected() {
+    return checks.flatMap((el,i) => el.checked ? [i] : []);
+  }
+  function update() {
+    const chosen = selected();
+    const hasUser = chosen.some(i=>items[i].role==="user");
+    const chars = [...reviewDraft.value.trim()].length;
+    const warn = isSuggestion && !hasUser;
+    const masked = [reviewDraft.value,...chosen.map(i=>items[i].text)].some(v=>v.includes("[已遮蔽]"));
+    reviewCount.textContent = warn ? "请至少保留一条用户消息。" :
+      (masked ? "已遮蔽疑似敏感信息。 " : "") + (args.useContext ? "已选 "+chosen.length+" / "+items.length+" 个片段" : "仅发送本次草稿和改写规则");
+    sendReview.disabled = warn || (!isSuggestion && (chars<2 || chars>4000));
+  }
+  reviewItems.onchange = update;
+  reviewDraft.oninput = update;
+  update();
+  review.showModal();
+  review.scrollTop = 0;
+  return new Promise(resolve => {
+    function finish(ok) {
+      signal.removeEventListener("abort", cancel);
+      review.close();
+      reviewDraft.value = "";
+      reviewItems.replaceChildren();
+      review.oncancel = sendReview.onclick = reviewItems.onchange = reviewDraft.oninput = null;
+      document.getElementById("review-cancel").onclick = null;
+      resolve(ok);
+    }
+    const cancel = () => finish(false);
+    review.oncancel = e => { e.preventDefault(); cancel(); };
+    signal.addEventListener("abort",cancel,{once:true});
+    document.getElementById("review-cancel").onclick = cancel;
+    sendReview.onclick = () => {
+      const masked = mask(reviewDraft.value);
+      if (masked !== reviewDraft.value) {
+        reviewDraft.value = masked;
+        update();
+        reviewCount.textContent = "已遮蔽新输入的敏感信息，请再次确认。";
+        return;
+      }
+      if (!isSuggestion) args.draft = masked.trim();
+      if (args.useContext) {
+        args.review = snapshot.review;
+        args.include = selected();
+      }
+      finish(true);
+    };
+  });
 }
 
 async function runPrompt(mode) {
@@ -269,7 +380,7 @@ async function runPrompt(mode) {
   result.value = "";
   resultContextCount = 0;
   showingSuggestion = suggesting;
-  message(suggesting ? "正在根据会话建议下一句…" : "正在增强…");
+  message("正在准备预览，尚未发送给模型。");
   refresh();
   try {
     const args = suggesting ? {mode} : {mode, draft:draft.value, domain:domain.value};
@@ -279,11 +390,16 @@ async function runPrompt(mode) {
       args.threadId = conversation.value;
       if (identified) args.expected = identified;
     }
+    if (!await confirmRequest(args, controller.signal) || controller.signal.aborted) {
+      if (activeRequest === request) message("已返回，未发送给模型。");
+      return;
+    }
+    message(suggesting ? "正在根据会话建议下一句…" : "正在增强…");
     const payload = await bridge.call("panel_generate", args, controller.signal);
     if (activeRequest !== request) return;
     result.value = payload.result;
     if (suggesting) {
-      resultContextCount = 1;
+      resultContextCount = payload.contextCount;
       message("建议已生成。可以填入草稿、复制或保存。");
       return;
     }
@@ -305,17 +421,18 @@ async function copyResult() {
   if (!result.value) return;
   try {
     await navigator.clipboard.writeText(result.value);
-    message(showingSuggestion ? "已复制建议。" : "已复制，请粘贴到 Codex 输入框。");
+    message("已复制，请粘贴到 Codex 输入框。系统可能保留剪贴板历史。");
   } catch {
     result.focus();
     result.select();
-    message("已选中文本，按 ⌘C 复制。");
+    message("已选中文本，按 ⌘C 复制。系统可能保留剪贴板历史。");
   }
 }
 
 draft.addEventListener("input", reset);
 domain.addEventListener("change", reset);
-useContext.addEventListener("change", updateContext);
+useContext.addEventListener("change", () => updateContext());
+loadRecent.addEventListener("click", () => updateContext(true));
 conversationFilter.addEventListener("input", showConversations);
 conversation.addEventListener("change", reset);
 enhance.addEventListener("click", () => runPrompt("enhance"));

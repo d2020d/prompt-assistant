@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1-beta · 2026-12-13
+
+- Review the destination, masked draft and conversation excerpts before panel generation. Exclude individual messages and confirm a short-lived snapshot.
+- Look up the current conversation first. Load library metadata in pages and fetch individual bodies on demand.
+- Check endpoint and model fields for likely secrets. Reset connection settings separately from deleting a local Keychain entry.
+- Limit environment variables inherited by Codex subprocesses. See [Privacy](PRIVACY.md) for limitations.
+
 ## 0.9.0-beta · 2026-12-13
 
 - Version the conversation panel resource and check the cached entrypoint, version and model controls on install.

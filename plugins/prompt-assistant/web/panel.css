@@ -227,3 +227,18 @@ header h1 small { white-space: nowrap; }
 #provider-form #provider-status { color: var(--accent); font-size: 13px; }
 #provider-form #provider-status[data-error="true"] { color: var(--error); }
 #provider-status:empty { display: none; }
+
+#review { background: var(--surface); border-radius: 14px; overflow-wrap: anywhere; }
+#review-target { color: var(--accent); display: block; font-size: 13px; margin-top: 8px; }
+#review p, #reset-settings { font-size: 13px; }
+#review-items label { padding: 10px; border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
+#review-items input { accent-color: var(--accent); vertical-align: middle; margin-right: 6px; }
+#review-items span { display: block; white-space: pre-wrap; margin-top: 5px; font-weight: 400; }
+#review-items label:has(input:not(:checked)) span { color: var(--muted); text-decoration: line-through; }
+#review-count { font-weight: 600; color: var(--accent); }
+#review .library-actions { position: sticky; bottom: -14px; padding: 10px 0; background: var(--surface); margin-bottom: 0; }
+#reset-settings { margin: 12px 0; }
+#reset-settings summary { cursor: pointer; color: var(--muted); }
+#provider-clear, #provider-delete { margin-top: 6px; font-size: 13px; color: var(--error); }
+
+#context-controls [hidden], #review label[hidden] { display: none; }

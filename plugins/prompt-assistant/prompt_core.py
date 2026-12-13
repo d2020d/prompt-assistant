@@ -1,6 +1,7 @@
 """Portable instructions and input bounds. Host-specific I/O stays outside."""
 
 from library_store import check
+from privacy import redact
 
 DOMAINS = {
     "automatic": ("自动选择", ""),
@@ -26,7 +27,7 @@ def bounded(messages, suggest):
         role = item["role"]
         if role not in ("user", "assistant") or (not suggest and role != "user"):
             continue
-        text = item["text"].strip()
+        text = redact(item["text"]).strip()
         if not text:
             continue
         limit = min(budget, (900 if role == "user" else 1500) if suggest else 300)
@@ -47,7 +48,7 @@ def prepare(data, messages, suggest):
         if not any(i["role"] == "user" for i in history):
             raise ValueError("没有足够的用户消息来建议下一句。")
         return COMMON + "\n" + NEXT, {"history": history}
-    draft = check(data.get("draft"), 4000).strip()
+    draft = redact(check(data.get("draft"), 4000)).strip()
     if len(draft) < 2:
         raise ValueError("请输入 2–4000 字的草稿。")
     domain = data.get("domain", "automatic")

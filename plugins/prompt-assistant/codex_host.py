@@ -9,8 +9,35 @@ import threading
 import uuid
 from pathlib import Path
 
+from privacy import redact
 
 VERSION = json.loads(Path(__file__).with_name("plugin.json").read_text(encoding="utf8"))["version"]
+
+
+def child_env():
+    allowed = {
+        "HOME",
+        "PATH",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "USER",
+        "LOGNAME",
+        "CODEX_HOME",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+    }
+    return {k: v for k, v in os.environ.items() if k in allowed}
 
 
 def cli():
@@ -35,6 +62,7 @@ def history(method, params):
     # Only list/read calls. Never start a model turn to retrieve conversation text.
     with subprocess.Popen(
         [cli(), "app-server", "--stdio", "--disable", "plugins"],
+        env=child_env(),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -75,7 +103,18 @@ def history(method, params):
             process.terminate()
 
 
-def conversations(host_id):
+def conversations(host_id, recent=False):
+    active = thread_id(host_id)
+    current = None
+    if active:
+        try:
+            thread = history("thread/read", {"threadId": active, "includeTurns": False})["thread"]
+            if thread["id"] == active:
+                current = {"id": active, "title": redact(thread.get("name") or "当前会话")[:80]}
+        except ValueError:
+            pass
+    if current and not recent:
+        return {"conversations": [current], "active": active, "currentOnly": True}
     page = history(
         "thread/list",
         {
@@ -87,18 +126,16 @@ def conversations(host_id):
         },
     )
     rows = [
-        {"id": t["id"], "title": (t.get("name") or ("未命名会话 · " + t["id"][-8:]))[:80]}
+        {"id": t["id"], "title": redact(t.get("name") or ("未命名会话 · " + t["id"][-8:]))[:80]}
         for t in page["data"]
     ]
-    active = thread_id(host_id)
-    if active and not any(t["id"] == active for t in rows):
-        try:
-            thread = history("thread/read", {"threadId": active, "includeTurns": False})["thread"]
-            if thread["id"] == active:
-                rows.insert(0, {"id": active, "title": (thread.get("name") or "当前会话")[:80]})
-        except ValueError:
-            pass
-    return {"conversations": rows, "active": active if any(t["id"] == active for t in rows) else None}
+    if current and not any(t["id"] == active for t in rows):
+        rows.insert(0, current)
+    return {
+        "conversations": rows,
+        "active": active if any(t["id"] == active for t in rows) else None,
+        "currentOnly": False,
+    }
 
 
 def messages(selected, expected, host_id):
@@ -165,12 +202,11 @@ def generate(instructions, payload):
         ):
             cmd.extend(["--enable" if feature == "skip_host_skill_discovery" else "--disable", feature])
         cmd.extend(["--json", "-"])
-        env = {k: v for k, v in os.environ.items() if k not in ("CODEX_THREAD_ID", "CODEX_TURN_ID")}
         try:
             proc = subprocess.run(
                 cmd,
                 cwd=work,
-                env=env,
+                env=child_env(),
                 text=True,
                 encoding="utf8",
                 input=json.dumps(payload, ensure_ascii=False),

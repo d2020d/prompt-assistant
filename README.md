@@ -1,6 +1,6 @@
 # Prompt Assistant for Codex · 增强 Prompt
 
-[Download v0.9.0-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) · [Release notes](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta) · [简体中文与安装指南](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+[Download v0.9.1-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip) · [Release notes](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.1-beta) · [简体中文与安装指南](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
 Rewrite a rough draft in the Codex sidebar, fill a saved template or ask for one follow-up based on the conversation you select. **Review the result and choose what to send.**
 
@@ -8,7 +8,7 @@ Rewrite a rough draft in the Codex sidebar, fill a saved template or ask for one
 | :---: | :---: |
 | ![Draft and rewrite preview](docs/rewrite.png) | ![Local prompt library with tag filters](docs/library.png) |
 
-Screenshots use a test host with synthetic examples and fixed responses. We confirmed the versioned panel, model selector and default-off context switch in Codex on macOS. Cross-chat selection and pasting into the main composer still need hands-on testing. Check the selected conversation before generating.
+Screenshots use a test host with synthetic examples and fixed responses. Automated checks verify the versioned entrypoint and resources through Codex App Server. Cross-chat selection and pasting into the main composer still need hands-on testing. Check the selected conversation before generating.
 
 ## Install
 
@@ -17,19 +17,19 @@ Use macOS, a signed-in Codex CLI with `codex plugin add` (tested with 0.156.1 an
 **Ask Codex to install it.** Copy this message into Codex.
 
 ```text
-Download prompt-assistant-0.9.0-beta.zip and its .sha256 file from https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta into a temporary directory. Verify with shasum -a 256 -c and stop on failure. Extract and inspect install.sh and scripts/install.py. Stop if another source owns prompt-workbench. If the checks pass, run sh install.sh and sh install.sh --check from the extracted plugin root. Report the result without testing a model.
+Download prompt-assistant-0.9.1-beta.zip and its .sha256 file from https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.1-beta into a temporary directory. Verify with shasum -a 256 -c and stop on failure. Extract and inspect install.sh and scripts/install.py. Stop if another source owns prompt-workbench. If the checks pass, run sh install.sh and sh install.sh --check from the extracted plugin root. Report the result without testing a model.
 ```
 
-**Or install manually.** Download the [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) and [checksum](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip.sha256) into an empty folder. Run these commands there. From a cloned repository, run just the last line in the repository root.
+**Or install manually.** Download the [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip) and [checksum](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip.sha256) into an empty folder. Run these commands there. From a cloned repository, run just the last line in the repository root.
 
 ```sh
-shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256 &&
-unzip -q prompt-assistant-0.9.0-beta.zip &&
+shasum -a 256 -c prompt-assistant-0.9.1-beta.zip.sha256 &&
+unzip -q prompt-assistant-0.9.1-beta.zip &&
 cd prompt-assistant &&
 sh install.sh
 ```
 
-**Open the panel.** After “Panel OK”, start a **new chat → right-hand + → 增强 Prompt · 0.9.0-beta**. Older chats may keep the previous process. The installer copies the runtime into your Codex home, registers the local marketplace `prompt-workbench` and checks the MCP handshake without calling a model. You can then remove the download.
+**Open the panel.** After “Panel OK”, start a **new chat → right-hand + → 增强 Prompt · 0.9.1-beta**. Older chats may keep the previous process. The installer copies the runtime into your Codex home, registers the local marketplace `prompt-workbench` and checks the MCP handshake without calling a model. You can then remove the download.
 
 ## Try it
 
@@ -53,10 +53,11 @@ A draft like “check 7 days of logs, table by day, leave files intact” can pr
 
 This recording uses synthetic inputs and fixed responses. Playback speed does not reflect model latency.
 
-1. Look for **增强 Prompt · 0.9.0-beta** in the conversation panel. The beta displays `Codex · 0.9.0-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
+1. Look for **增强 Prompt · 0.9.1-beta** in the conversation panel. The beta displays `Codex · 0.9.1-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
 2. **参考当前会话** (use conversation) is off by default. Enable it to check the selected conversation or pick one manually. **建议下一句** suggests a follow-up even with an empty draft.
-3. Review the result, then copy and paste it into Codex. Replacing the panel draft only updates the panel. Nothing is sent to the conversation automatically.
-4. Save a draft or result to **提示词库** (library). Search by name, tag or body, pin favorites, or fill in `{{variable}}` placeholders.
+3. Check the destination, draft and selected excerpts in **发送前确认**. Edit this copy or uncheck excerpts. Suggestions use conversation excerpts only and require one user message. Check for missed secrets before clicking **确认发送**. Choose **返回** to leave the original draft intact without calling a model.
+4. Review the result, then copy and paste it into Codex. Replacing the panel draft only updates the panel. Nothing is sent to the conversation automatically.
+5. Save a draft or result to **提示词库** (library). Search by name, tag or body, pin favorites, or fill in `{{variable}}` placeholders.
 
 ### Choose the panel model
 
@@ -68,9 +69,11 @@ Click **跟随 Codex** or the model ID at the top right. A fresh install uses th
 4. **测试连接** sends a fixed short request without your draft or history. It may cost tokens. Click **保存设置** to activate the provider.
 5. Changes clear the preview and disable conversation context while preserving the draft. A failed request never switches providers. Other open panels must recheck changed settings. Switching back to Codex keeps the custom profile available.
 
+To remove a local key, verify its base URL in custom settings, click **删除此地址密钥** and confirm in the system dialog. Removing the active key returns the panel to Codex. **清除自定义设置** resets the saved connection profile and keeps Keychain entries.
+
 ### Find and use a template
 
-Select **紧凑** for a compact list with one-line excerpts. Toggle it again to reveal tag buttons and longer excerpts.
+The list shows character counts and short excerpts for body matches. Selecting or editing a template loads its full body. Select **紧凑** to hide tag buttons for faster scanning.
 
 Type words separated by spaces, for example `API timeout`. Every word must appear somewhere in the name, tags or body. Exact names come first. Click a tag or choose one from the dropdown, then combine it with pinned or recent items. Check **免填变量** for templates with no placeholders. **重置** clears all filters.
 
@@ -78,7 +81,7 @@ Press Enter to pick the first result or use ↑ and ↓ to choose another. A tem
 
 ### After an upgrade
 
-An existing conversation can keep its original plugin process. Open a new conversation, choose **增强 Prompt · 0.9.0-beta** from the right-hand **+** menu and check the version and model button. The old browser page on port 8320 runs independently. Refreshing that page does not upgrade it.
+An existing conversation can keep its original plugin process. Open a new conversation, choose **增强 Prompt · 0.9.1-beta** from the right-hand **+** menu and check the version and model button. The old browser page on port 8320 runs independently. Refreshing that page does not upgrade it.
 
 The check below compares the installed files with the plugin cache and verifies the conversation entrypoint, versioned UI and model settings. It cannot confirm visual rendering. If the cache differs, reinstall from the new package. If the menu is missing after a successful check, save drafts and finish running work before restarting Codex.
 

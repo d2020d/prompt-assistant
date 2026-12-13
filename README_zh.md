@@ -1,6 +1,6 @@
 # 增强 Prompt · Prompt Assistant
 
-[下载 v0.9.0-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) · [预发布说明](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta) · [English](README.md) · [隐私](PRIVACY.md) · [版本记录](CHANGELOG.md)
+[下载 v0.9.1-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip) · [预发布说明](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.1-beta) · [English](README.md) · [隐私](PRIVACY.md) · [版本记录](CHANGELOG.md)
 
 在 Codex 右侧把草稿改写成清晰的任务指令。也可以从本机提示词库选用模板，或开启会话参考，让模型建议下一句。**每次先预览，发不发送由你决定。**
 
@@ -8,7 +8,7 @@
 | :---: | :---: |
 | ![草稿和改写预览](docs/rewrite.png) | ![提示词库与标签筛选](docs/library.png) |
 
-以上为测试宿主中的插件界面，使用虚构示例和固定回复。已在 macOS 的 Codex 右侧实机确认新版入口、模型按钮和默认关闭的会话参考。不同对话间的自动预选与主输入框粘贴仍在验收，请在生成前核对所选会话。
+以上为测试宿主中的插件界面，使用虚构示例和固定回复。已通过 Codex App Server 验证新版面板入口和资源。不同对话间的自动预选与主输入框粘贴仍在验收，请在生成前核对所选会话。
 
 ## 快速安装
 
@@ -17,19 +17,19 @@
 **交给 Codex 安装**。复制下面整段发给 Codex，无需预先下载。
 
 ```text
-请从 https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta 下载 prompt-assistant-0.9.0-beta.zip 和同名 .sha256 文件到临时目录。用 shasum -a 256 -c 验证校验文件，失败就停止。解压后进入含 install.sh 的目录，检查安装脚本和 scripts/install.py。如果 prompt-workbench 已被其他来源占用，请停止并告诉我。确认无异常后运行 sh install.sh 和 sh install.sh --check，告诉我检查结果。无需调用模型测试。
+请从 https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.1-beta 下载 prompt-assistant-0.9.1-beta.zip 和同名 .sha256 文件到临时目录。用 shasum -a 256 -c 验证校验文件，失败就停止。解压后进入含 install.sh 的目录，检查安装脚本和 scripts/install.py。如果 prompt-workbench 已被其他来源占用，请停止并告诉我。确认无异常后运行 sh install.sh 和 sh install.sh --check，告诉我检查结果。无需调用模型测试。
 ```
 
-**自行安装**。下载 [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) 和 [校验文件](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip.sha256)，放在同一个空目录。在该目录打开终端执行以下命令。已克隆仓库的用户在仓库根目录运行最后一行即可。
+**自行安装**。下载 [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip) 和 [校验文件](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.1-beta/prompt-assistant-0.9.1-beta.zip.sha256)，放在同一个空目录。在该目录打开终端执行以下命令。已克隆仓库的用户在仓库根目录运行最后一行即可。
 
 ```sh
-shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256 &&
-unzip -q prompt-assistant-0.9.0-beta.zip &&
+shasum -a 256 -c prompt-assistant-0.9.1-beta.zip.sha256 &&
+unzip -q prompt-assistant-0.9.1-beta.zip &&
 cd prompt-assistant &&
 sh install.sh
 ```
 
-**打开面板**。看到「右侧入口及模型设置资源通过检查」后，在 Codex **新建对话 → 右侧「＋」→「增强 Prompt · 0.9.0-beta」**。旧对话可能继续使用升级前的进程。安装器将运行文件复制到 Codex 用户目录、注册本地来源 `prompt-workbench` 并验证 MCP 握手。成功后可删除下载目录。安装不会提交模型请求。
+**打开面板**。看到「右侧入口及模型设置资源通过检查」后，在 Codex **新建对话 → 右侧「＋」→「增强 Prompt · 0.9.1-beta」**。旧对话可能继续使用升级前的进程。安装器将运行文件复制到 Codex 用户目录、注册本地来源 `prompt-workbench` 并验证 MCP 握手。成功后可删除下载目录。安装不会提交模型请求。
 
 ## 第一次使用
 
@@ -53,10 +53,11 @@ sh install.sh
 
 演示使用真实界面、合成数据和固定回复，播放速度不代表模型响应时间。
 
-1. 在支持的客户端打开对话右侧的「增强 Prompt · 0.9.0-beta」。顶部标有 `Codex · 0.9.0-beta`。输入 2–4000 个字符，点击「增强」。默认自动判断领域，也可以手动指定。
+1. 在支持的客户端打开对话右侧的「增强 Prompt · 0.9.1-beta」。顶部标有 `Codex · 0.9.1-beta`。输入 2–4000 个字符，点击「增强」。默认自动判断领域，也可以手动指定。
 2. 「参考当前会话」默认关闭。开启后核对选中的会话，识别不到时按标题选择。点击「建议下一句」会参考最近的用户消息与助手回复，可以留空草稿。
-3. 核对预览，再复制到 Codex 主输入框。「替换面板草稿」只改面板中的文本。可保存草稿或结果，在提示词库中按名称、标签、正文搜索，或用置顶和最近使用快速查找。
-4. 模板中用 `{{变量名}}` 标记每次变化的内容。选择模板、填入变量后再预览。保存前检查个人信息、路径及会话细节。
+3. 在「发送前确认」中核对服务地址或模型、草稿和会话片段。可以修改本次草稿并取消勾选无关片段。「建议下一句」只用会话，至少保留一条用户消息。检查自动遮蔽有没有遗漏，再点「确认发送」。点「返回」会保留原稿，无需调用模型。
+4. 核对生成结果，再复制到 Codex 主输入框。「替换面板草稿」只改面板中的文本。可保存草稿或结果，在提示词库中按名称、标签、正文搜索，或用置顶和最近使用快速查找。
+5. 模板中用 `{{变量名}}` 标记每次变化的内容。选择模板、填入变量后再预览。保存前检查个人信息、路径及会话细节。
 
 ### 切换面板模型
 
@@ -68,9 +69,11 @@ sh install.sh
 4. 点「测试连接」发送固定短句，可能产生少量费用。测试不发送草稿、会话或模板，也不切换生成方式。点「保存设置」后才启用。
 5. 切换目标会关闭会话参考并清除上一次预览，保留原草稿。自定义接口失败时不会转发到其他模型。其他已打开面板如提示设置变更，请重新打开模型设置核对。切回「跟随 Codex」时保留上一组自定义参数。
 
+先在自定义 API 中核对地址，点「删除此地址密钥」并在系统窗口确认，即可删除本机对应的钥匙串条目。若删除的是当前使用的密钥，面板会切回跟随 Codex。「清除自定义设置」仅移除保存的地址、协议和模型，并恢复跟随 Codex。
+
 ### 快速选用提示词
 
-点击「紧凑」收起标签并缩短摘要，方便快速浏览长列表。再点一次恢复详细视图。
+列表默认显示字数，搜索命中正文时会显示部分摘要。选用或编辑时才加载单条正文。点击「紧凑」收起标签，方便快速浏览长列表。
 
 输入 `开发 超时` 可找到带「开发」标签且正文包含「超时」的提示词。每个词都要命中名称、标签或正文，名称完全匹配的排在最前。点击标签或从下拉框选择标签，可叠加「置顶」「最近使用」中的一项。只想看无需填变量的模板，勾选「免填变量」。点击「重置」恢复全部。
 
@@ -102,7 +105,7 @@ sh install.sh
 
 ## 常见问题
 
-- **升级后仍是旧版？** 已打开的对话可能保留旧的插件服务。请在新对话右侧「＋」选择「增强 Prompt · 0.9.0-beta」，核对顶部版本和右上角模型按钮。浏览器中指向本机 8320 端口的页面是独立旧网页，刷新它不会切换到插件。
+- **升级后仍是旧版？** 已打开的对话可能保留旧的插件服务。请在新对话右侧「＋」选择「增强 Prompt · 0.9.1-beta」，核对顶部版本和右上角模型按钮。浏览器中指向本机 8320 端口的页面是独立旧网页，刷新它不会切换到插件。
 - **找不到入口或版本不对？** 运行上方检查命令。它会比对插件缓存与已安装的源码，验证入口、版本和模型设置资源，无法判断桌面窗口是否实际显示。若缓存不一致，从新版解压目录重跑安装。检查通过仍没有入口时，先保存草稿，等待进行中的工作完成，再退出并重开 Codex。客户端未提供面板时，可使用聊天技能。
 - **生成失败或等待较久？** 默认模式请检查 `codex login status`。CLI 忽略用户配置文件，单次生成超时为 45 秒。自定义模式请核对地址、接口类型、模型 ID 和密钥，连接及读取的超时为 45 秒。取消会丢弃结果，已经发出的请求可能继续消耗额度。
 - **信息发往哪里？** 草稿和所选会话片段会交给面板当前显示的生成服务。模板以明文保存在本机，macOS 与旧版网页共用。聊天里的技能运行在现有对话内。详见[数据流与隐私](PRIVACY.md)。

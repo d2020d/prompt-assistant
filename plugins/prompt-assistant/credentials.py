@@ -1,14 +1,15 @@
 """Local API key entry and storage. No secret arguments in MCP, process lists or config."""
 
 import ctypes as ct
+import re
 import subprocess
 import sys
 from contextlib import ExitStack
 
 SERVICE = "Prompt Assistant API"
 PROMPT = """
-on run argv
-    set targetURL to item 1 of argv
+on run
+    set targetURL to "__TARGET__"
     set promptText to "请核对 API 地址，再输入密钥。将立即保存到钥匙串，替换此地址的已有密钥。" & return & return & targetURL
     set reply to display dialog promptText with title "增强 Prompt · API Key" default answer "" with hidden answer buttons {"取消", "存入钥匙串"} default button 2 cancel button 1 giving up after 45
     if gave up of reply then return ""
@@ -28,7 +29,7 @@ def check_key(value):
     return value
 
 
-def keychain(base, secret=None):
+def keychain(base, secret=None, *, delete=False):
     """The generic password account is the complete normalized base URL."""
     if sys.platform != "darwin":
         raise ValueError("自定义 API 的钥匙串功能目前仅支持 macOS。")
@@ -66,7 +67,11 @@ def keychain(base, secret=None):
         put(query, constant("kSecClass"), constant("kSecClassGenericPassword"))
         for field, value in (("kSecAttrService", SERVICE), ("kSecAttrAccount", base)):
             put(query, constant(field), own(string(None, value.encode(), 0x08000100)))
-        if secret is not None:
+        if delete:
+            status = function(security, "SecItemDelete", ct.c_int, ptr)(query)
+            if status in (0, -25300):
+                return
+        elif secret is not None:
             raw = check_key(secret).encode()
             value = own(data(None, raw, len(raw)))
             changes = make_dict()
@@ -93,17 +98,40 @@ def keychain(base, secret=None):
         raise ValueError("无法访问 macOS 钥匙串，请确认访问权限。")
 
 
-def enter_key(base):
+DELETE = """
+on run
+    set msg to "仅删除增强 Prompt 在钥匙串中保存的此地址密钥。此操作无法撤销，不会撤销服务商的密钥。" & return & return & "__TARGET__"
+    set reply to display dialog msg with title "增强 Prompt" buttons {"取消", "删除密钥"} default button 1 cancel button 1 giving up after 45
+    if gave up of reply then return ""
+    return "DELETE"
+end run
+"""
+
+
+def dialog(script, base):
+    # Pass a strictly validated literal to osascript on stdin, never via argv.
+    if not re.fullmatch(r"[a-zA-Z0-9.:/\[\]_-]{1,400}", base):
+        raise ValueError("请检查地址。")
     try:
         proc = subprocess.run(
-            ["/usr/bin/osascript", "-e", PROMPT, base],
+            ["/usr/bin/osascript", "-"],
             capture_output=True,
             check=False,
             timeout=50,
-            stdin=subprocess.DEVNULL,
+            input=script.replace("__TARGET__", base).encode("utf8"),
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError("未能打开或完成 macOS 密钥输入窗口。") from None
     if proc.returncode or not proc.stdout.strip():
-        raise ValueError("未录入密钥，原设置保留。")
-    keychain(base, proc.stdout.decode("utf8").strip())
+        raise ValueError("已取消，密钥未更改。")
+    return proc.stdout.decode("utf8").strip()
+
+
+def enter_key(base):
+    keychain(base, dialog(PROMPT, base))
+
+
+def remove_key(base):
+    if dialog(DELETE, base) != "DELETE":
+        raise ValueError("已取消，密钥未更改。")
+    keychain(base, delete=True)
