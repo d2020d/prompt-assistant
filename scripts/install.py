@@ -66,6 +66,7 @@ def installed():
 
 
 def smoke(folder):
+    uri = f"ui://prompt-assistant/{VERSION}/panel.html"
     stream = [
         {
             "id": 1,
@@ -78,6 +79,8 @@ def smoke(folder):
         },
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list"},
+        {"id": 3, "method": "resources/read", "params": {"uri": uri}},
+        {"id": 4, "method": "tools/call", "params": {"name": "open_panel", "arguments": {}}},
     ]
     result = subprocess.run(
         [folder / "start"],
@@ -87,11 +90,44 @@ def smoke(folder):
         capture_output=True,
         check=True,
     )
-    hello, catalog = [json.loads(line)["result"] for line in result.stdout.splitlines()]
-    if hello["serverInfo"]["version"] != VERSION or "open_panel" not in {
-        t["name"] for t in catalog["tools"]
-    }:
-        raise RuntimeError("Unexpected plugin version or incomplete tool list.")
+    replies = {r["id"]: r.get("result", {}) for r in map(json.loads, result.stdout.splitlines())}
+    tools = {t["name"]: t for t in replies[2]["tools"]}
+    meta = tools.get("open_panel", {}).get("_meta", {})
+    page = replies[3].get("contents", [{}])[0]
+    html = page.get("text", "")
+    if not (
+        replies[1]["serverInfo"]["version"] == VERSION
+        and meta.get("ui", {}).get("resourceUri") == uri
+        and {"type": "thread"} in meta.get("openai/ui", {}).get("entrypoints", [])
+        and page.get("uri") == uri
+        and page.get("mimeType") == "text/html;profile=mcp-app"
+        and page.get("name") == f"增强 Prompt · {VERSION}"
+        and f"Codex · {VERSION}" in html
+        and 'id="provider-open"' in html
+        and "跟随 Codex" in html
+        and {"panel_settings", "panel_generate", "panel_context"} <= tools.keys()
+        and replies[4].get("structuredContent", {}).get("version") == VERSION
+    ):
+        raise RuntimeError("Panel version, thread entrypoint or model settings mismatch. 请重新安装。")
+
+
+def check_cache(source, cached):
+    # Check before running the cached entrypoint, including same-version reinstalls.
+    for rel in RUNTIME:
+        if PLUGIN not in rel.parents:
+            continue
+        name = rel.relative_to(PLUGIN)
+        copy = cached / name
+        if (
+            not copy.is_file()
+            or copy.resolve() != copy
+            or copy.read_bytes() != (source / name).read_bytes()
+        ):
+            raise RuntimeError(
+                f"Plugin cache differs from installed source ({name}). 请重新运行 sh install.sh"
+            )
+    smoke(cached)
+    print(f"Panel OK / 右侧入口及模型设置资源通过检查 · {VERSION}")
 
 
 def copy_runtime(stage):
@@ -133,7 +169,7 @@ def install(base, target, registered):
                     run("plugin", "marketplace", "add", str(target), "--json")
                 report = json.loads(run("plugin", "add", IDENTITY, "--json"))
                 verify(target)
-                smoke(Path(report["installedPath"]))
+                check_cache(target / PLUGIN, Path(report["installedPath"]).resolve())
             except Exception:
                 if target.exists():
                     target.rename(stage)
@@ -150,7 +186,7 @@ def install(base, target, registered):
                 raise
     finally:
         lock.rmdir()
-    print("Open a new Codex chat / 新建 Codex 对话：$prompt-assistant 打开增强 Prompt 面板")
+    print(f"Open a new Codex chat / 新建对话 → 右侧「＋」→「增强 Prompt · {VERSION}」")
 
 
 def main():
@@ -193,8 +229,8 @@ def main():
         if not current:
             raise RuntimeError("Not installed. 请运行 sh install.sh")
         verify(target)
-        smoke(target / PLUGIN)
-        print("MCP handshake OK. No model called.")
+        check_cache(target / PLUGIN, home / "plugins" / "cache" / MARKET / PLUGIN.name / VERSION)
+        print("MCP handshake OK. No model called. 已打开的旧对话可能仍在使用旧进程。")
     elif args.uninstall:
         if (base / "install.lock").exists():
             raise RuntimeError("An installation is in progress.")

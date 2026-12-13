@@ -12,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+VERSION = json.loads((ROOT / "plugins/prompt-assistant/plugin.json").read_text())["version"]
+
+
 def verify(process, cwd):
     def send(method, params, number=None):
         data = {"method": method, "params": params}
@@ -55,12 +58,25 @@ def verify(process, cwd):
         servers = send("mcpServerStatus/list", {"threadId": tid}, i + 1)["data"]
         service = next(s for s in servers if s["pluginId"] == "prompt-assistant@prompt-workbench")
         meta = service["tools"]["open_panel"]["_meta"]
+        assert service["tools"]["open_panel"]["title"] == f"增强 Prompt · {VERSION}"
         assert meta["openai/ui"]["entrypoints"] == [{"type": "thread"}]
+        assert meta["ui"]["resourceUri"] == f"ui://prompt-assistant/{VERSION}/panel.html"
+        assert "panel_settings" in service["tools"]
         target = {"threadId": tid, "server": service["name"]}
         resource = send("mcpServer/resource/read", dict(target, uri=meta["ui"]["resourceUri"]), i + 2)
-        assert "ui/initialize" in resource["contents"][0]["text"]
+        page = resource["contents"][0]
+        assert page["uri"] == meta["ui"]["resourceUri"]
+        assert "ui/initialize" in page["text"] and f"Codex · {VERSION}" in page["text"]
+        assert 'id="provider-open"' in page["text"] and "跟随 Codex" in page["text"]
         opened = send("mcpServer/tool/call", dict(target, tool="open_panel", arguments={}), i + 3)
         assert opened["structuredContent"]["threadBound"] is True
+        assert opened["structuredContent"]["version"] == VERSION
+        config = send(
+            "mcpServer/tool/call",
+            dict(target, tool="panel_settings", arguments={"action": "read"}),
+            i + 4,
+        )
+        assert config["structuredContent"]["provider"] == "codex"
         assert tid not in json.dumps(opened)
     assert len(ids) == 2
     print(
@@ -110,6 +126,14 @@ if __name__ == "__main__":
         primary.write_text(current)
         install()
         install()
+        cache = home / "plugins/cache/prompt-workbench/prompt-assistant" / VERSION
+        cached_ui = cache / "web/index.html"
+        cached_ui.write_text("stale panel")
+        install("--check", success=False)
+        install()
+        assert (
+            cached_ui.read_bytes() == (source / "plugins/prompt-assistant/web/index.html").read_bytes()
+        )
         extra = managed / "extra.txt"
         extra.write_text("do not remove")
         install("--uninstall", success=False)

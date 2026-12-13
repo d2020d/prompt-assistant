@@ -12,10 +12,13 @@ from prompt_core import DOMAINS, finish, prepare
 
 ROOT = Path(__file__).resolve().parent
 VERSION = host.VERSION
-URI = "ui://prompt-assistant/panel.html"
+# Advertise a distinct resource on every release. Existing tabs may still request the legacy URI.
+URI = f"ui://prompt-assistant/{VERSION}/panel.html"
+TITLE = f"增强 Prompt · {VERSION}"
+LEGACY_URI = "ui://prompt-assistant/panel.html"
 RESOURCE = {
     "uri": URI,
-    "name": "增强 Prompt",
+    "name": TITLE,
     "mimeType": "text/html;profile=mcp-app",
     "_meta": {"ui": {"permissions": {"clipboardWrite": {}}}},
 }
@@ -51,7 +54,7 @@ def tool(name, description, fields, required=(), *, panel=False, write=False, ge
 
 OPEN = tool("open_panel", "打开增强 Prompt 面板，预览草稿、建议下一句或管理本机提示词。", {})
 OPEN.update(
-    title="增强 Prompt",
+    title=TITLE,
     _meta={"ui": {"resourceUri": URI}, "openai/ui": {"entrypoints": [{"type": "thread"}]}},
 )
 TOOLS = [
@@ -197,7 +200,7 @@ def execute(name, data, thread):
         raise ValueError("未知工具。")
     validate(data, definition["inputSchema"])
     if name == "open_panel":
-        return {"title": "增强 Prompt", "threadBound": bool(host.thread_id(thread))}
+        return {"title": OPEN["title"], "version": VERSION, "threadBound": bool(host.thread_id(thread))}
     if name == "panel_settings":
         return providers.settings(data)
     if name == "panel_context":
@@ -247,16 +250,17 @@ def dispatch(method, params):
     if method == "resources/templates/list":
         return {"resourceTemplates": []}
     if method == "resources/read":
-        if params.get("uri") != URI:
+        uri = params.get("uri")
+        if uri not in (URI, LEGACY_URI):
             raise ValueError("未知资源。")
-        return {"contents": [dict(RESOURCE, text=panel_html())]}
+        return {"contents": [dict(RESOURCE, uri=uri, text=panel_html())]}
     if method == "tools/call":
         try:
             name = params["name"]
             output = execute(
                 name, params.get("arguments", {}), (params.get("_meta") or {}).get("threadId")
             )
-            text = "增强 Prompt" if name == "open_panel" else json.dumps(output, ensure_ascii=False)
+            text = OPEN["title"] if name == "open_panel" else json.dumps(output, ensure_ascii=False)
             return {"content": [{"type": "text", "text": text}], "structuredContent": output}
         except (ValueError, OSError, sqlite3.Error, KeyError, TypeError) as exc:
             message = (

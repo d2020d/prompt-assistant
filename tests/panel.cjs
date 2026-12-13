@@ -36,7 +36,12 @@ function rpc(method, params) {
   });
 }
 async function main(){
-  const html=(await rpc("resources/read",{uri:"ui://prompt-assistant/panel.html"})).result.contents[0].text;
+  const {tools}=(await rpc("tools/list",{})).result;
+  const uri=tools.find(t=>t.name==="open_panel")._meta.ui.resourceUri;
+  const html=(await rpc("resources/read",{uri})).result.contents[0].text;
+  const version=JSON.parse(fs.readFileSync(path.join(folder,"plugin.json"),"utf8")).version;
+  assert.equal(uri,"ui://prompt-assistant/"+version+"/panel.html");
+  assert(html.includes("Codex · "+version));
   assert(!html.includes("fetch("));
   assert.equal(html.match(/<!doctype html>/gi).length, 1);
   assert(!html.includes("__PROMPT_VERSION__"));

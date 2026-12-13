@@ -22,7 +22,7 @@ Alternatively, run this command from that directory.
 sh install.sh
 ```
 
-The installer copies the runtime to your Codex home, adds a local marketplace, enables the plugin and tests the MCP handshake without calling a model. Once it succeeds, you can delete the download. Start a new Codex chat.
+The installer copies the runtime to your Codex home, adds a local marketplace, enables the plugin and tests the MCP handshake without calling a model. Once it succeeds, you can delete the download. Start a new Codex chat and choose **增强 Prompt · 0.9.0-beta** from the right-hand **+** menu.
 
 ## Try it
 
@@ -46,7 +46,7 @@ A draft like “check 7 days of logs, table by day, leave files intact” can pr
 
 This recording uses synthetic inputs and fixed responses. Playback speed does not reflect model latency.
 
-1. Look for **增强 Prompt** in the conversation panel. The beta displays `Codex · 0.9.0-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
+1. Look for **增强 Prompt · 0.9.0-beta** in the conversation panel. The beta displays `Codex · 0.9.0-beta`. Enter 2–4000 characters and click **增强** (rewrite). The default automatically selects a domain.
 2. **参考当前会话** (use conversation) is off by default. Enable it to check the selected conversation or pick one manually. **建议下一句** suggests a follow-up even with an empty draft.
 3. Review the result, then copy and paste it into Codex. Replacing the panel draft only updates the panel. Nothing is sent to the conversation automatically.
 4. Save a draft or result to **提示词库** (library). Search by name, tag or body, pin favorites, or fill in `{{variable}}` placeholders.
@@ -68,6 +68,12 @@ Select **紧凑** for a compact list with one-line excerpts. Toggle it again to 
 Type words separated by spaces, for example `API timeout`. Every word must appear somewhere in the name, tags or body. Exact names come first. Click a tag or choose one from the dropdown, then combine it with pinned or recent items. Check **免填变量** for templates with no placeholders. **重置** clears all filters.
 
 Press Enter to pick the first result or use ↑ and ↓ to choose another. A template with no variables fills an empty draft immediately. If a draft exists, confirm the replacement in the preview. Esc returns from preview without losing your place.
+
+### After an upgrade
+
+An existing conversation can keep its original plugin process. Open a new conversation, choose **增强 Prompt · 0.9.0-beta** from the right-hand **+** menu and check the version and model button. The old browser page on port 8320 runs independently. Refreshing that page does not upgrade it.
+
+The check below compares the installed files with the plugin cache and verifies the conversation entrypoint, versioned UI and model settings. It cannot confirm visual rendering. If the cache differs, reinstall from the new package. If the menu is missing after a successful check, save drafts and finish running work before restarting Codex.
 
 ## Check, update or remove
 

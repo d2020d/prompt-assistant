@@ -2,6 +2,7 @@
 
 ## 0.9.0-beta · 2026-12-13
 
+- Version the conversation panel resource and check the cached entrypoint, version and model controls on install.
 - Keep the Codex CLI default or select an OpenAI-compatible Chat Completions or Responses endpoint for panel generation.
 - Store API keys in macOS Keychain, test the endpoint with a fixed input and display the active destination.
 - Clear context selection on target changes and reject stale requests from other panels. Keep the draft on failure.

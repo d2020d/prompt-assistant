@@ -57,6 +57,18 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(meta["openai/ui"]["entrypoints"], [{"type": "thread"}])
         page = results[2]["result"]["contents"][0]
         self.assertEqual(page["uri"], meta["ui"]["resourceUri"])
+        self.assertEqual(page["uri"], f"ui://prompt-assistant/{server.VERSION}/panel.html")
+        self.assertIn(f"Codex · {server.VERSION}", page["text"])
+        manifest = json.loads((PLUGIN / "plugin.json").read_text())
+        label = manifest["extensions"]["com.openai"]["interface"]["displayName"]
+        self.assertEqual(label, f"增强 Prompt · {server.VERSION}")
+        self.assertEqual(page["name"], label)
+        self.assertIn(f"<title>{label}</title>", page["text"])
+        legacy = server.dispatch("resources/read", {"uri": server.LEGACY_URI})["contents"][0]
+        self.assertEqual(legacy["uri"], server.LEGACY_URI)
+        self.assertEqual(legacy["text"], page["text"])
+        with self.assertRaises(ValueError):
+            server.dispatch("resources/read", {"uri": "ui://prompt-assistant/unknown/panel.html"})
         self.assertIn("ui/initialize", page["text"])
         self.assertNotIn("127.0.0.1", page["text"])
 
@@ -94,6 +106,7 @@ class PluginTest(unittest.TestCase):
         panel = server.dispatch("tools/call", {"name": "open_panel", "_meta": {"threadId": A}})
         self.assertNotIn(A, json.dumps(panel))
         self.assertTrue(panel["structuredContent"]["threadBound"])
+        self.assertEqual(panel["structuredContent"]["version"], server.VERSION)
         with patch.object(
             codex_host, "history", return_value={"data": [{"id": A, "preview": "private-canary"}]}
         ):

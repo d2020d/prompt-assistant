@@ -6,7 +6,7 @@
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "增强 Prompt",
+        "displayName": "增强 Prompt · 0.9.0-beta",
         "shortDescription": "预览改写结果，按需参考会话，复用常用提示词。",
         "category": "Productivity",
         "defaultPrompt": [
