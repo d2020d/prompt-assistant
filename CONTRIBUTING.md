@@ -39,3 +39,9 @@ python3 -B scripts/check_release.py
 ```
 
 Never publish a ZIP of the entire working directory. The release installer needs the hidden marketplace manifest. Preserve it when extracting or moving the package.
+
+## Release workflow
+
+Pull requests run unit tests, the panel suite and an isolated installer check on macOS. Pushes to main and version tags also save the verified ZIP and checksum as a workflow artifact. No model credentials are required. Release publication remains manual.
+
+Before tagging, update versioned download links, panel labels and both guides. Match the tag to the manifest, check the commit and test results, and publish only the versioned ZIP and its matching SHA-256 file. Download the two public assets together and verify the checksum again. Use [private reporting](SECURITY.md) for security concerns.

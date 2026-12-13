@@ -1,28 +1,35 @@
-# Prompt Assistant for Codex
+# Prompt Assistant for Codex · 增强 Prompt
 
-English · [简体中文](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
+[Download v0.9.0-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) · [Release notes](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta) · [简体中文与安装指南](README_zh.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md)
 
-Turn rough notes into a prompt, suggest the next message from a conversation, or reuse a local template. Review the result before sending it.
+Rewrite a rough draft in the Codex sidebar, fill a saved template or ask for one follow-up based on the conversation you select. **Review the result and choose what to send.**
 
-**v0.9.0-beta** targets Codex on macOS. The skill works in chat. The optional Chinese-language panel depends on the host's MCP Apps support. Windows, Linux and other agents have not been validated.
+| Rewrite a draft | Find a template and fill variables |
+| :---: | :---: |
+| ![Draft and rewrite preview](docs/rewrite.png) | ![Local prompt library with tag filters](docs/library.png) |
+
+Screenshots use a test host with synthetic examples and fixed responses. We confirmed the versioned panel, model selector and default-off context switch in Codex on macOS. Cross-chat selection and pasting into the main composer still need hands-on testing. Check the selected conversation before generating.
 
 ## Install
 
-Use a signed-in Codex CLI with `codex plugin add` (tested on 0.156.1) and Python 3.9+ with SQLite. The plugin includes its own stdio MCP server and uses the Python standard library.
+Use macOS, a signed-in Codex CLI with `codex plugin add` (tested with 0.156.1 and 0.177.1) and Python 3.9+ with SQLite. The plugin includes its own stdio MCP server. The Chinese-language sidebar requires an MCP Apps capable client. You can also use the skill in chat.
 
-If you downloaded the ZIP and its companion checksum, run `shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256` in the download directory before extracting.
+**Ask Codex to install it.** Copy this message into Codex.
 
-Extract the release ZIP or clone the repository. Open the directory containing `install.sh` in Codex and send this message.
+```text
+Download prompt-assistant-0.9.0-beta.zip and its .sha256 file from https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta into a temporary directory. Verify with shasum -a 256 -c and stop on failure. Extract and inspect install.sh and scripts/install.py. Stop if another source owns prompt-workbench. If the checks pass, run sh install.sh and sh install.sh --check from the extracted plugin root. Report the result without testing a model.
+```
 
-> Inspect install.sh and scripts/install.py, install Prompt Assistant and run sh install.sh --check. Stop if the marketplace name is already in use by another source.
-
-Alternatively, run this command from that directory.
+**Or install manually.** Download the [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) and [checksum](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip.sha256) into an empty folder. Run these commands there. From a cloned repository, run just the last line in the repository root.
 
 ```sh
+shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256 &&
+unzip -q prompt-assistant-0.9.0-beta.zip &&
+cd prompt-assistant &&
 sh install.sh
 ```
 
-The installer copies the runtime to your Codex home, adds a local marketplace, enables the plugin and tests the MCP handshake without calling a model. Once it succeeds, you can delete the download. Start a new Codex chat and choose **增强 Prompt · 0.9.0-beta** from the right-hand **+** menu.
+**Open the panel.** After “Panel OK”, start a **new chat → right-hand + → 增强 Prompt · 0.9.0-beta**. Older chats may keep the previous process. The installer copies the runtime into your Codex home, registers the local marketplace `prompt-workbench` and checks the MCP handshake without calling a model. You can then remove the download.
 
 ## Try it
 
@@ -106,3 +113,5 @@ sh install.sh
 - **What leaves the device?** The model receives drafts and any selected conversation excerpts. The chat skill runs inside the existing conversation. Templates are stored locally in plaintext. Read [Privacy](PRIVACY.md) before using sensitive material.
 
 [MIT license](LICENSE)
+
+[Report a security concern privately](SECURITY.md)

@@ -10,9 +10,22 @@ from zipfile import ZipFile
 
 from install import ROOT, RUNTIME, VERSION
 
-DOCUMENTS = {"README.md", "README_zh.md", "LICENSE", "CHANGELOG.md", "PRIVACY.md", "docs/demo.gif"}
+DOCUMENTS = {
+    "README.md",
+    "README_zh.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "PRIVACY.md",
+    "SECURITY.md",
+    "docs/rewrite.png",
+    "docs/library.png",
+    "docs/demo.gif",
+}
 EXPECTED = {str(path) for path in RUNTIME} | DOCUMENTS
 DEVELOPMENT = {
+    ".github/ISSUE_TEMPLATE/bug.md",
+    ".github/ISSUE_TEMPLATE/feature.md",
+    ".github/workflows/check.yml",
     ".gitignore",
     ".gitattributes",
     "CONTRIBUTING.md",
@@ -42,6 +55,9 @@ def git(*args):
 
 
 def check():
+    tag = os.environ.get("GITHUB_REF", "")
+    if tag.startswith("refs/tags/"):
+        require(tag == f"refs/tags/v{VERSION}", "Release tag differs from the plugin version")
     paths = set(git("ls-files", "-z").decode().strip("\0").split("\0"))
     require(
         paths == EXPECTED | DEVELOPMENT,
@@ -57,6 +73,10 @@ def check():
             f"Review local path or credential in {name}",
         )
         if name.endswith(".md"):
+            if name in ("README.md", "README_zh.md"):
+                asset = f"/releases/download/v{VERSION}/prompt-assistant-{VERSION}.zip"
+                for suffix in ("", ".sha256"):
+                    require(asset + suffix + ")" in data.decode(), f"Stale download link: {name}")
             for ref in LINK.findall(data.decode()):
                 if "://" not in ref:
                     rel = (file.parent / ref).resolve().relative_to(ROOT).as_posix()

@@ -1,0 +1,53 @@
+name: Test and package
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Run unit tests
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Install test tools
+        run: |
+          npm install --prefix build/test --ignore-scripts --no-save --no-package-lock playwright@1.59.1 @openai/codex@0.156.1
+          echo "$PWD/build/test/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "NODE_PATH=$PWD/build/test/node_modules" >> "$GITHUB_ENV"
+      - name: Exercise the panel with synthetic conversations
+        run: node tests/panel.cjs
+      - name: Test the installer in an isolated Codex home
+        run: |
+          codex --version
+          python3 -B tests/check_codex.py
+      - name: Build and verify the distribution
+        run: |
+          python3 -B scripts/package-plugin.py
+          python3 -B scripts/check_release.py
+          (cd dist && shasum -a 256 -c *.sha256)
+      - name: Save the verified ZIP and checksum
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prompt-assistant-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

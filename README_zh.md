@@ -1,28 +1,35 @@
-# Prompt Assistant · 增强 Prompt
+# 增强 Prompt · Prompt Assistant
 
-[English](README.md) · 简体中文 · [隐私说明](PRIVACY.md) · [版本记录](CHANGELOG.md)
+[下载 v0.9.0-beta](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) · [预发布说明](https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta) · [English](README.md) · [隐私](PRIVACY.md) · [版本记录](CHANGELOG.md)
 
-在 Codex 里把随手写的需求整理成可发送的提示词。可以让助手建议下一句，或从本机提示词库中套用常用模板。**先预览，由你决定是否发送。**
+在 Codex 右侧把草稿改写成清晰的任务指令。也可以从本机提示词库选用模板，或开启会话参考，让模型建议下一句。**每次先预览，发不发送由你决定。**
 
-**v0.9.0-beta** 首批面向 macOS 上使用 Codex 的用户。面板界面为中文。可直接在聊天中使用技能。右侧面板取决于客户端对 MCP Apps 的支持。
+| 改写草稿，保留原意和约束 | 搜索模板，填入变量 |
+| :---: | :---: |
+| ![草稿和改写预览](docs/rewrite.png) | ![提示词库与标签筛选](docs/library.png) |
 
-## 安装
+以上为测试宿主中的插件界面，使用虚构示例和固定回复。已在 macOS 的 Codex 右侧实机确认新版入口、模型按钮和默认关闭的会话参考。不同对话间的自动预选与主输入框粘贴仍在验收，请在生成前核对所选会话。
 
-需要已登录的 Codex CLI（已测 0.156.1，须支持 `codex plugin add`）、Python 3.9+ 和标准库 SQLite。无需单独安装 MCP 服务器、Apple 应用或 Python 依赖。
+## 快速安装
 
-如果同时下载了安装包和校验文件，解压前可在下载目录执行 `shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256` 核对文件完整性。
+需要 macOS、已登录且支持 `codex plugin add` 的 Codex CLI（已测 0.156.1 和 0.177.1）、带 SQLite 的 Python 3.9+。插件自带 MCP 服务。支持 MCP Apps 的客户端可使用中文侧栏，也可以直接在对话中使用技能。
 
-下载试用版 ZIP 并解压，或克隆仓库。在 Codex 打开含有 `install.sh` 的目录，发送这句话即可。
+**交给 Codex 安装**。复制下面整段发给 Codex，无需预先下载。
 
-> 请检查这个目录的 install.sh 和 scripts/install.py，安装 Prompt Assistant，并运行 sh install.sh --check 确认插件能加载。若已有同名来源，请先告诉我。
+```text
+请从 https://github.com/d2020d/prompt-assistant/releases/tag/v0.9.0-beta 下载 prompt-assistant-0.9.0-beta.zip 和同名 .sha256 文件到临时目录。用 shasum -a 256 -c 验证校验文件，失败就停止。解压后进入含 install.sh 的目录，检查安装脚本和 scripts/install.py。如果 prompt-workbench 已被其他来源占用，请停止并告诉我。确认无异常后运行 sh install.sh 和 sh install.sh --check，告诉我检查结果。无需调用模型测试。
+```
 
-也可以直接在这个目录的终端运行一条命令。
+**自行安装**。下载 [ZIP](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip) 和 [校验文件](https://github.com/d2020d/prompt-assistant/releases/download/v0.9.0-beta/prompt-assistant-0.9.0-beta.zip.sha256)，放在同一个空目录。在该目录打开终端执行以下命令。已克隆仓库的用户在仓库根目录运行最后一行即可。
 
 ```sh
+shasum -a 256 -c prompt-assistant-0.9.0-beta.zip.sha256 &&
+unzip -q prompt-assistant-0.9.0-beta.zip &&
+cd prompt-assistant &&
 sh install.sh
 ```
 
-看到「右侧入口及模型设置资源通过检查」后，在 Codex 新建对话，从右侧「＋」选择「增强 Prompt · 0.9.0-beta」。安装器将必要文件复制到 Codex 的用户目录，注册本地来源 `prompt-workbench`，验证插件和 MCP 握手。成功后可以删除解压目录。安装过程不会提交模型请求。
+**打开面板**。看到「右侧入口及模型设置资源通过检查」后，在 Codex **新建对话 → 右侧「＋」→「增强 Prompt · 0.9.0-beta」**。旧对话可能继续使用升级前的进程。安装器将运行文件复制到 Codex 用户目录、注册本地来源 `prompt-workbench` 并验证 MCP 握手。成功后可删除下载目录。安装不会提交模型请求。
 
 ## 第一次使用
 
@@ -101,3 +108,5 @@ sh install.sh
 - **信息发往哪里？** 草稿和所选会话片段会交给面板当前显示的生成服务。模板以明文保存在本机，macOS 与旧版网页共用。聊天里的技能运行在现有对话内。详见[数据流与隐私](PRIVACY.md)。
 
 [MIT 许可证](LICENSE) · 目前没有承诺 Windows、Linux 或其他智能体的兼容性。
+
+[私下报告安全问题](SECURITY.md)

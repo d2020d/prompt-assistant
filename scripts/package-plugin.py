@@ -6,7 +6,17 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from install import ROOT, RUNTIME, VERSION
 
-DOCS = ("README.md", "README_zh.md", "LICENSE", "CHANGELOG.md", "PRIVACY.md", "docs/demo.gif")
+DOCS = (
+    "README.md",
+    "README_zh.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "PRIVACY.md",
+    "SECURITY.md",
+    "docs/rewrite.png",
+    "docs/library.png",
+    "docs/demo.gif",
+)
 OUT = ROOT / "dist"
 OUT.mkdir(exist_ok=True)
 target = OUT / f"prompt-assistant-{VERSION}.zip"
